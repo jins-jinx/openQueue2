@@ -66,6 +66,16 @@ export function SessionScreen(props: {
     }
   }, [status]);
 
+  /** Take me off the roster on the server, then go back to the home screen. */
+  const leave = async () => {
+    const s = socketRef.current;
+    if (s?.connected) {
+      const r = await s.timeout(5000).emitWithAck('session:leave').catch(() => null);
+      if (r && !r.ok) return showError(r.error); // e.g. mid-match
+    }
+    props.onLeave();
+  };
+
   const [showCode, setShowCode] = useState(false);
   const [codeUnsaved, setCodeUnsaved] = useState(store.codeUnsaved);
 
@@ -110,7 +120,7 @@ export function SessionScreen(props: {
         </div>
         <div class="flex shrink-0 gap-3">
           <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => setShowCode(true)}>My code</Button>
-          <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => props.onLeave()}>Leave</Button>
+          <Button variant="ghost" class="px-0 py-1 text-sm" onClick={leave}>Leave</Button>
         </div>
       </header>
 

@@ -63,9 +63,9 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
             <div class="w-full max-w-sm rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-left">
               <p class="font-semibold text-amber-300">Page won’t open? (“HTTPS-Only” / “not secure”)</p>
               <p class="mt-1 text-sm text-neutral-300">
-                Your browser is blocking this local Wi-Fi page. Open the link in another browser, or in your browser’s
-                settings turn off <b>HTTPS-Only Mode</b> / <b>Always Use Secure Connections</b>. On iPhone, also check
-                Settings → Privacy &amp; Security → <b>Lockdown Mode</b>.
+                The app that opened the link is blocking this local Wi-Fi page. Type the address above into{' '}
+                <b>Safari</b> (iPhone) or another browser, or turn off <b>HTTPS-Only Mode</b> /{' '}
+                <b>Always Use Secure Connections</b> in that app’s settings.
               </p>
             </div>
           </>

@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { pairKey, rankQueue, suggestLineup, umpiresWhoseTurnCameUp, type QueueEntry } from '../shared/matchmaking';
 import { isReachable, isWon, type ScoringRules } from '../shared/scoring';
@@ -196,15 +196,28 @@ export class Service {
     const s = this.db.select().from(sessions).where(eq(sessions.joinCode, code)).get();
     if (!s) return fail('NOT_FOUND', 'No session with that code');
     const existing = this.sessionPlayer(s.id, playerId);
-    if (!existing) {
+    if (!existing || existing.status === 'LEFT') {
       if (s.status !== 'ACTIVE') fail('BAD_REQUEST', 'This session has ended');
-      this.db
-        .insert(sessionPlayers)
-        .values({ id: randomUUID(), sessionId: s.id, playerId, status: 'RESTING', joinedAt: this.now() })
-        .onConflictDoNothing()
-        .run();
+      if (existing)
+        // Rejoining after Leave: back on the roster with tonight's games_played intact.
+        this.db.update(sessionPlayers).set({ status: 'RESTING', readySince: null }).where(eq(sessionPlayers.id, existing.id)).run();
+      else
+        this.db
+          .insert(sessionPlayers)
+          .values({ id: randomUUID(), sessionId: s.id, playerId, status: 'RESTING', joinedAt: this.now() })
+          .onConflictDoNothing()
+          .run();
     }
     return s.id;
+  }
+
+  /** Take a player off the roster. Not allowed mid-match: the match has to end or be cancelled first. */
+  leaveSession(sessionId: string, playerId: string): void {
+    const sp = this.sessionPlayer(sessionId, playerId);
+    if (!sp || sp.status === 'LEFT') return;
+    if (sp.status === 'PLAYING' || sp.status === 'UMPIRING')
+      fail('CONFLICT', 'You’re in a match — finish it (or ask a QM to cancel it) before leaving');
+    this.db.update(sessionPlayers).set({ status: 'LEFT', readySince: null }).where(eq(sessionPlayers.id, sp.id)).run();
   }
 
   setReady(sessionId: string, playerId: string, ready: boolean): void {
@@ -452,7 +465,7 @@ export class Service {
       .select({ sp: sessionPlayers, name: players.name })
       .from(sessionPlayers)
       .innerJoin(players, eq(players.id, sessionPlayers.playerId))
-      .where(eq(sessionPlayers.sessionId, sessionId))
+      .where(and(eq(sessionPlayers.sessionId, sessionId), ne(sessionPlayers.status, 'LEFT')))
       .orderBy(players.name)
       .all();
     const matchRows = this.db
@@ -562,7 +575,7 @@ export class Service {
 
   private requireMember(sessionId: string, playerId: string) {
     const sp = this.sessionPlayer(sessionId, playerId);
-    if (!sp) return fail('FORBIDDEN', 'Join the session first');
+    if (!sp || sp.status === 'LEFT') return fail('FORBIDDEN', 'Join the session first');
     return sp;
   }
 

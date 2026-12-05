@@ -43,7 +43,8 @@ export const sessionPlayers = sqliteTable(
     id: text('id').primaryKey(),
     sessionId: text('session_id').notNull().references(() => sessions.id),
     playerId: text('player_id').notNull().references(() => players.id),
-    status: text('status', { enum: ['RESTING', 'READY', 'PLAYING', 'UMPIRING'] }).notNull(),
+    /** LEFT = tapped Leave; kept (not deleted) so tonight's games_played survives a rejoin. */
+    status: text('status', { enum: ['RESTING', 'READY', 'PLAYING', 'UMPIRING', 'LEFT'] }).notNull(),
     isQm: integer('is_qm').notNull().default(0),
     priorityNext: integer('priority_next').notNull().default(0),
     gamesPlayed: integer('games_played').notNull().default(0),

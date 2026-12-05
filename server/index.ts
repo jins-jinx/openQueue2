@@ -168,6 +168,15 @@ io.on('connection', (socket: S) => {
     }
   });
 
+  socket.on(
+    'session:leave',
+    handler(socket, (sid) => {
+      service.leaveSession(sid, me);
+      socket.leave(room(sid));
+      socket.data.sessionId = undefined;
+      broadcast(sid); // the handler's own broadcast is skipped: sessionId was cleared, so do it here
+    }, { broadcast: false }),
+  );
   socket.on('player:ready', handler(socket, (sid, ready: boolean) => service.setReady(sid, me, ready)));
   socket.on('qm:unlock', handler(socket, (sid, pin: string) => service.unlockQm(sid, me, pin)));
   socket.on('qm:approve', handler(socket, (sid, lineup) => service.approve(sid, me, lineup)));

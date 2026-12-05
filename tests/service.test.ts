@@ -226,6 +226,33 @@ describe('anti-clique', () => {
   });
 });
 
+describe('leaving', () => {
+  beforeEach(() => setup(['a', 'b', 'c', 'd', 'e']));
+
+  it('Leave takes a player off the roster and out of the queue; rejoining keeps tonight’s games', () => {
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    const { match } = startSuggested();
+    expect(() => svc.leaveSession(sid, ids.a)).toThrow(/match/); // can't leave mid-match
+    svc.submit(sid, ids.e, { matchId: match.id, teamAScore: 21, teamBScore: 0 });
+
+    svc.leaveSession(sid, ids.a);
+    let snap = svc.snapshot(sid);
+    expect(snap.roster.map((r) => r.playerId)).not.toContain(ids.a);
+    expect(snap.roster).toHaveLength(5); // qm + b..e
+    expect(() => svc.setReady(sid, ids.a, true)).toThrow(/Join/);
+
+    svc.setReady(sid, ids.b, true);
+    svc.leaveSession(sid, ids.b); // leaving while READY removes them from the queue
+    expect(svc.snapshot(sid).queue).not.toContain(ids.b);
+
+    svc.joinSession(ids.a, joinCode);
+    snap = svc.snapshot(sid);
+    const a = snap.roster.find((r) => r.playerId === ids.a)!;
+    expect(a.status).toBe('RESTING');
+    expect(a.gamesPlayed).toBe(1);
+  });
+});
+
 describe('session admin', () => {
   beforeEach(() => setup(['a', 'b', 'c', 'd', 'e']));
 
