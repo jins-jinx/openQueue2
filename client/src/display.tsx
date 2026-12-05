@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { endPhase, fmtTime, leftText, useServerNow } from './endtime';
 import { QrCode, useJoinUrl, useSpectate } from './invite';
 import { Button, inputClass } from './ui';
 
@@ -37,6 +38,7 @@ function PickCode({ onCode, error }: { onCode: (code: string) => void; error?: s
 function Board({ code, onCode }: { code: string; onCode: (code: string) => void }) {
   const { snap, error } = useSpectate(code);
   const url = useJoinUrl(code);
+  const now = useServerNow(snap);
   if (error) return <PickCode onCode={onCode} error={error} />;
   if (!snap) return <main class="flex min-h-dvh items-center justify-center text-2xl text-neutral-400">Connecting…</main>;
 
@@ -51,6 +53,24 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
     <main class="grid min-h-dvh grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(280px,1fr)_2fr]">
       <aside class="flex flex-col items-center justify-center gap-4 rounded-3xl bg-neutral-900 p-6 text-center">
         <h1 class="text-3xl font-black">{snap.session.name}</h1>
+        {(() => {
+          const phase = endPhase(snap, now);
+          const endsAt = snap.session.endsAt;
+          if (phase === 'open') return <p class="text-lg text-neutral-400">Ends at {fmtTime(endsAt!)}</p>;
+          if (phase === 'warning')
+            return (
+              <p class="rounded-xl bg-amber-400/15 px-4 py-2 text-xl font-bold text-amber-200">
+                Ends at {fmtTime(endsAt!)} · {leftText(endsAt!, now)}
+              </p>
+            );
+          if (phase === 'timesUp')
+            return (
+              <p class="rounded-xl bg-amber-400/15 px-4 py-2 text-xl font-bold text-amber-200">
+                Time’s up — finishing current matches
+              </p>
+            );
+          return null;
+        })()}
         {ended ? (
           <p class="text-xl text-neutral-400">This session has ended. Thanks for playing!</p>
         ) : (

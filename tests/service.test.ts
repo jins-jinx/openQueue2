@@ -4,10 +4,16 @@ import { openDb } from '../server/db/client';
 import { AppError, Service } from '../server/service';
 
 /** Clock that advances one second per call so ready_since ordering is deterministic. */
+let clockMs = 0;
 function fakeClock() {
-  let t = Date.parse('2026-12-10T19:00:00Z');
-  return () => new Date((t += 1000)).toISOString();
+  clockMs = Date.parse('2026-12-10T19:00:00Z');
+  return () => new Date((clockMs += 1000)).toISOString();
 }
+/** Jump the fake clock forward. */
+const advance = (ms: number) => {
+  clockMs += ms;
+};
+const ENDS_AT = '2026-12-10T22:00:00.000Z'; // 3 hours after the fake clock starts
 
 let svc: Service;
 let qm: string;
@@ -15,10 +21,14 @@ let sid: string;
 let joinCode: string;
 const ids: Record<string, string> = {};
 
-function setup(names: string[], rules = { pointsToWin: 21, winByTwo: true, pointCap: 30 }, courts = 1) {
+function setup(
+  names: string[],
+  rules: { pointsToWin: number; winByTwo: boolean; pointCap: number | null } = { pointsToWin: 21, winByTwo: true, pointCap: 30 },
+  courts = 1,
+) {
   svc = new Service(openDb(':memory:'), fakeClock());
   qm = svc.register('Qm').player.id;
-  joinCode = svc.createSession(qm, { name: 'Thursday', qmPin: '1234', courts, ...rules }).joinCode;
+  joinCode = svc.createSession(qm, { name: 'Thursday', qmPin: '1234', courts, endsAt: ENDS_AT, ...rules }).joinCode;
   sid = svc.joinSession(qm, joinCode);
   for (const n of names) {
     ids[n] = svc.register(n).player.id;
@@ -250,6 +260,117 @@ describe('leaving', () => {
     const a = snap.roster.find((r) => r.playerId === ids.a)!;
     expect(a.status).toBe('RESTING');
     expect(a.gamesPlayed).toBe(1);
+  });
+});
+
+describe('history and score log', () => {
+  beforeEach(() => setup(['a', 'b', 'c', 'd', 'e'], { pointsToWin: 3, winByTwo: false, pointCap: null }));
+
+  it('logs every accepted score change, including undos, and lists finished matches', () => {
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    const { s, match } = startSuggested();
+    const score = (a: number, b: number, v: number) =>
+      svc.updateScore(sid, ids.e, { matchId: match.id, teamAScore: a, teamBScore: b, baseVersion: v });
+    score(1, 0, 0);
+    score(2, 0, 1);
+    score(1, 0, 2); // undo
+    score(1, 1, 3);
+    expect(() => score(9, 9, 0)).toThrow(); // stale: not logged
+    expect(svc.sessionMatches(sid)).toHaveLength(0); // still in progress
+    // Final points arrive with the submit itself.
+    svc.submit(sid, ids.e, { matchId: match.id, teamAScore: 3, teamBScore: 1 });
+
+    const d = svc.matchDetail(match.id);
+    expect(d.events.map((e) => `${e.teamAScore}-${e.teamBScore}`)).toEqual(['1-0', '2-0', '1-0', '1-1', '3-1']);
+    expect(d.events.every((e) => e.by === 'e')).toBe(true);
+    expect(d.winner).toBe('A');
+    expect(d.teamA.map((p) => p.id)).toEqual(s.teamA);
+    expect(d.umpire.name).toBe('e');
+    expect(d.courtNumber).toBe(1);
+    expect(d.sessionName).toBe('Thursday');
+
+    expect(svc.snapshot(sid).finishedMatches).toBe(1);
+    expect(svc.sessionMatches(sid).map((m) => m.id)).toEqual([match.id]);
+  });
+
+  it('player history covers matches played (not umpired), newest first, including cancelled', () => {
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    const m1 = startSuggested();
+    svc.submit(sid, ids.e, { matchId: m1.match.id, teamAScore: 3, teamBScore: 0 });
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    const m2 = startSuggested();
+    svc.cancelMatch(sid, qm, m2.match.id);
+
+    const aHistory = svc.playerMatches(ids.a);
+    expect(aHistory.map((m) => m.id)).toEqual([m2.match.id, m1.match.id]);
+    expect(aHistory[0]).toMatchObject({ status: 'CANCELLED', winner: null });
+    // e only umpired match 1.
+    const eIds = svc.playerMatches(ids.e).map((m) => m.id);
+    expect(eIds).not.toContain(m1.match.id);
+  });
+});
+
+describe('end time and auto-expiry', () => {
+  beforeEach(() => setup(['a', 'b', 'c', 'd', 'e']));
+  const HOUR = 3600_000;
+
+  it('requires a future end time within 24 hours', () => {
+    const base = { name: 'X', qmPin: '1234', courts: 1, pointsToWin: 21, winByTwo: true, pointCap: 30 };
+    expect(() => svc.createSession(qm, { ...base, endsAt: undefined })).toThrow(/Choose when/);
+    expect(() => svc.createSession(qm, { ...base, endsAt: '2026-12-10T18:00:00Z' })).toThrow(/future/);
+    expect(() => svc.createSession(qm, { ...base, endsAt: '2026-12-12T18:00:00Z' })).toThrow(/24 hours/);
+    expect(svc.snapshot(sid).session.endsAt).toBe(ENDS_AT);
+  });
+
+  it('closes right away at the end time when nothing is running', () => {
+    readyAll(['a', 'b']);
+    expect(svc.expireDue()).toEqual({ completed: [], closing: [] });
+    advance(3 * HOUR);
+    expect(svc.expireDue()).toEqual({ completed: [sid], closing: [] });
+    expect(svc.snapshot(sid).session.status).toBe('COMPLETED');
+  });
+
+  it('lets running matches finish, starts no new ones, then closes after the last one', () => {
+    setup(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], undefined, 2);
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    const m1 = startSuggested();
+    readyAll(['f', 'g', 'h', 'i', 'j']);
+    const lateLineup = svc.snapshot(sid).suggestion!;
+
+    advance(3 * HOUR);
+    expect(svc.expireDue()).toEqual({ completed: [], closing: [sid] });
+    const snap = svc.snapshot(sid);
+    expect(snap.session.status).toBe('ACTIVE');
+    expect(snap.suggestion).toBeNull(); // court 2 free, 5 ready, but time's up
+    expect(() => svc.approve(sid, qm, lateLineup)).toThrow(/Time’s up/);
+
+    // The running match can still be scored and submitted; that closes the session.
+    svc.updateScore(sid, ids.e, { matchId: m1.match.id, teamAScore: 1, teamBScore: 0, baseVersion: 0 });
+    svc.submit(sid, ids.e, { matchId: m1.match.id, teamAScore: 21, teamBScore: 5 });
+    expect(svc.snapshot(sid).session.status).toBe('COMPLETED');
+  });
+
+  it('only a QM can extend; extending lifts time’s up', () => {
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    advance(3 * HOUR);
+    readyAll([]); // nothing changes
+    expect(svc.snapshot(sid).suggestion).toBeNull();
+    const later = new Date(clockMs + 30 * 60_000).toISOString();
+    expect(() => svc.setEndTime(sid, ids.a, later)).toThrow(/Queue Master/);
+    expect(() => svc.setEndTime(sid, qm, new Date(clockMs - 60_000).toISOString())).toThrow(/future/);
+    svc.setEndTime(sid, qm, later);
+    expect(svc.snapshot(sid).session.endsAt).toBe(later);
+    expect(svc.expireDue()).toEqual({ completed: [], closing: [] });
+    startSuggested(); // matches can start again
+  });
+
+  it('sessions without an end time never auto-close', () => {
+    (svc as unknown as { db: import('../server/db/client').DB }).db.run(sql`update sessions set ends_at = null`);
+    advance(48 * HOUR);
+    expect(svc.expireDue()).toEqual({ completed: [], closing: [] });
+    expect(svc.snapshot(sid).suggestion).toBeNull(); // (nobody ready) — but approve isn't blocked:
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    startSuggested();
   });
 });
 

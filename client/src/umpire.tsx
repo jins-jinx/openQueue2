@@ -82,11 +82,23 @@ export function UmpireController({ ctx, court, match }: { ctx: Ctx; court: Court
   const ruleText = `First to ${rules.pointsToWin}${rules.winByTwo ? `, win by 2${rules.pointCap ? `, cap ${rules.pointCap}` : ''}` : ''}`;
   const winnerNames = (a > b ? match.teamA : match.teamB).map(ctx.nameOf).join(' & ');
 
+  const fs = useFullscreen();
+  useWakeLock();
+
   return (
     <main class="flex h-dvh flex-col bg-neutral-950 select-none">
-      <header class="flex items-center justify-between px-4 py-2 text-sm">
-        <span class="font-bold">Court {court.courtNumber} · You’re umpiring</span>
-        <span class="text-neutral-400">{ruleText}</span>
+      <header class="flex items-center justify-between gap-2 px-4 py-2 text-sm">
+        <span class="min-w-0">
+          <span class="font-bold">Court {court.courtNumber} · Umpiring</span>
+          <span class="block truncate text-neutral-400">{ruleText}</span>
+        </span>
+        {fs.supported ? (
+          <Button variant="secondary" class="shrink-0 px-3 py-2 text-sm" onClick={fs.toggle}>
+            {fs.active ? 'Exit full screen' : '⛶ Full screen'}
+          </Button>
+        ) : (
+          fs.iosHint && <span class="shrink-0 text-right text-xs text-neutral-500">Full screen: Share →<br />Add to Home Screen</span>
+        )}
       </header>
 
       <div class="grid flex-1 grid-rows-2 gap-2 px-2 landscape:grid-cols-2 landscape:grid-rows-1">
@@ -127,4 +139,60 @@ function TeamPad(props: { label: string; names: string[]; score: number; disable
       {!props.disabled && <span class="mt-2 text-xl font-black">+1</span>}
     </button>
   );
+}
+
+type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void; webkitFullscreenEnabled?: boolean };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
+
+/**
+ * Element full screen where the browser allows it (Android, desktop, iPad). iPhone Safari doesn't
+ * allow it for web pages; there the way to full screen is launching from the home screen.
+ */
+function useFullscreen() {
+  const doc = document as FsDoc;
+  const el = document.documentElement as FsEl;
+  const supported = Boolean((doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen));
+  const current = () => Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement);
+  const [active, setActive] = useState(current());
+
+  useEffect(() => {
+    const onChange = () => setActive(current());
+    document.addEventListener('fullscreenchange', onChange);
+    document.addEventListener('webkitfullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      document.removeEventListener('webkitfullscreenchange', onChange);
+      // Leave full screen when the match ends and this screen goes away.
+      if (current()) (doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.())?.catch?.(() => {});
+    };
+  }, []);
+
+  const toggle = () => {
+    if (current()) (doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.())?.catch?.(() => {});
+    else (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.())?.catch?.(() => {});
+  };
+
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const iosHint = !standalone && /iPhone|iPod/.test(navigator.userAgent);
+  return { supported, active, toggle, iosHint };
+}
+
+/**
+ * Keep the screen on while umpiring. Browsers only offer this on HTTPS or localhost, so on the
+ * venue's plain-HTTP address it silently does nothing.
+ */
+function useWakeLock() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    const request = () => {
+      if (document.visibilityState === 'visible' && 'wakeLock' in navigator)
+        navigator.wakeLock.request('screen').then((l) => (lock = l), () => {});
+    };
+    request();
+    document.addEventListener('visibilitychange', request);
+    return () => {
+      document.removeEventListener('visibilitychange', request);
+      lock?.release().catch(() => {});
+    };
+  }, []);
 }

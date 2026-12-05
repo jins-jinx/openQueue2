@@ -50,6 +50,40 @@ export interface Suggestion extends Lineup {
   courtId: string;
 }
 
+export interface PlayerRef {
+  id: string;
+  name: string;
+}
+
+/** A match as shown in history lists. */
+export interface MatchSummary {
+  id: string;
+  sessionName: string;
+  courtNumber: number;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  teamA: PlayerRef[];
+  teamB: PlayerRef[];
+  umpire: PlayerRef;
+  teamAScore: number;
+  teamBScore: number;
+  /** null for cancelled or unfinished matches. */
+  winner: 'A' | 'B' | null;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+/** One accepted score change, in the order applied. */
+export interface ScoreEventView {
+  teamAScore: number;
+  teamBScore: number;
+  at: string;
+  by: string;
+}
+
+export interface MatchDetail extends MatchSummary {
+  events: ScoreEventView[];
+}
+
 export interface SessionSnapshot {
   session: {
     id: string;
@@ -59,7 +93,11 @@ export interface SessionSnapshot {
     pointsToWin: number;
     winByTwo: boolean;
     pointCap: number | null;
+    /** ISO-8601; null = no end time set. Past it: "time's up", no new matches. */
+    endsAt: string | null;
   };
+  /** Server clock when this snapshot was made, so phones with a wrong clock count down correctly. */
+  serverNow: string;
   courts: CourtView[];
   roster: RosterEntry[];
   /** READY players in priority order. */
@@ -68,6 +106,8 @@ export interface SessionSnapshot {
   suggestion: Suggestion | null;
   /** How many more READY players are needed before a match can be suggested (0 if enough). */
   waitingFor: number;
+  /** Count of completed + cancelled matches; clients refetch history when it changes. */
+  finishedMatches: number;
 }
 
 /** Socket acknowledgement shape. */
@@ -85,6 +125,7 @@ export interface ClientToServerEvents {
     ack: (r: Ack) => void,
   ) => void;
   'qm:addCourt': (ack: (r: Ack) => void) => void;
+  'qm:endTime': (endsAt: string, ack: (r: Ack) => void) => void;
   'qm:removeCourt': (courtId: string, ack: (r: Ack) => void) => void;
   'qm:endSession': (ack: (r: Ack) => void) => void;
   'umpire:score': (

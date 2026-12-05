@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Suggestion } from '../../shared/types';
 import { call } from './api';
 import { ScoringFields } from './app';
+import { endPhase, ExtendControls } from './endtime';
 import { FullscreenQr } from './invite';
 import type { Ctx } from './session';
 import { Button, Card, Field, inputClass, useAction } from './ui';
@@ -72,7 +73,9 @@ function NextMatch({ ctx }: { ctx: Ctx }) {
     const free = snap.courts.some((c) => c.status === 'AVAILABLE');
     return (
       <Card class="text-neutral-400">
-        {!free
+        {endPhase(snap, ctx.now) === 'timesUp'
+          ? 'Time’s up — no new matches. Extend the session above to keep playing.'
+          : !free
           ? 'All courts are in use. The next match will be suggested when one frees up.'
           : `Waiting for ${snap.waitingFor} more ready player${snap.waitingFor === 1 ? '' : 's'} (5 needed: 4 players + 1 umpire).`}
       </Card>
@@ -210,6 +213,16 @@ function Admin({ ctx }: { ctx: Ctx }) {
               + Add court
             </Button>
           </div>
+        </div>
+      )}
+
+      {active && (
+        <div class="space-y-2">
+          <p class="font-semibold">End time</p>
+          <p class="text-sm text-neutral-400">
+            {session.endsAt ? `Ends at ${new Date(session.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'No end time set — the session won’t close by itself.'}
+          </p>
+          <ExtendControls endsAt={session.endsAt} now={ctx.now} socket={ctx.socket} onError={ctx.showError} alwaysShowPicker />
         </div>
       )}
 

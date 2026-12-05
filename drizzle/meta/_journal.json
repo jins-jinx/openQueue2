@@ -29,6 +29,20 @@
       "when": 1796485338000,
       "tag": "0003_recovery_code_not_null",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796489050279,
+      "tag": "0004_score_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796489825373,
+      "tag": "0005_session_ends_at",
+      "breakpoints": true
     }
   ]
 }

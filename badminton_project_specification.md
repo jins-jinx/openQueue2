@@ -127,6 +127,7 @@ To avoid expensive `COUNT` and `JOIN` aggregations when the database grows to mi
 |`win_by_two`|`INTEGER`|`NOT NULL, DEFAULT 1`|`1` = must win by 2 points (deuce)|
 |`point_cap`|`INTEGER`|`NULLABLE`|Hard cap when `win_by_two = 1` (e.g., 30); `NULL` = no cap|
 |`status`|`TEXT`|`NOT NULL`|`'ACTIVE'`, `'COMPLETED'`|
+|`ends_at`|`TEXT`|`NULLABLE`|ISO-8601 end time, required when creating a session (within 24 h). `NULL` only for sessions created before end times existed: they never auto-close|
 |`created_at`|`TEXT`|`NOT NULL`|ISO-8601 timestamp|
 
 ### `courts` (Physical Courts Available in Session)
@@ -179,6 +180,20 @@ To avoid expensive `COUNT` and `JOIN` aggregations when the database grows to mi
 |`is_winner`|`INTEGER`|`NULLABLE`|`1` for win, `0` for loss, `NULL` for cancelled (SQLite boolean compatible)|
 |`created_at`|`TEXT`|`NOT NULL`|ISO-8601 timestamp|
 
+### `score_events` (Score Log)
+
+Every accepted umpire score update is appended here, including undos, so a match can be replayed point by point. Rejected (stale) updates are not logged.
+
+|Column|Type|Constraints|Notes|
+|-|-|-|-|
+|`id`|`TEXT`|`PRIMARY KEY`|UUIDv4|
+|`match_id`|`TEXT`|`FOREIGN KEY`|References `matches.id`; `UNIQUE(match_id, score_version)`|
+|`score_version`|`INTEGER`|`NOT NULL`|The match's `score_version` after this change (orders events exactly as applied)|
+|`team_a_score`|`INTEGER`|`NOT NULL`|Score after the change|
+|`team_b_score`|`INTEGER`|`NOT NULL`|Score after the change|
+|`actor_id`|`TEXT`|`FOREIGN KEY`|References `players.id` (the umpire, or a QM stepping in)|
+|`created_at`|`TEXT`|`NOT NULL`|ISO-8601 timestamp|
+
 ### Indexing & Transactional Integrity Rules
 
 * **Composite History Index:** Create an index on `match_players(player_id, created_at DESC)` so fetching a single player's recent match log scans only their index slice rather than the full table.
@@ -188,6 +203,15 @@ To avoid expensive `COUNT` and `JOIN` aggregations when the database grows to mi
   2. Set `match_players.is_winner` (`1` or `0`) for all 4 participants.
   3. Increment `session_players.games_played` for the 4 players and reset all 5 participants (4 players + 1 umpire) to `status = 'RESTING'`. Set the court to `AVAILABLE`.
   4. Atomically update career stats on `players` (`total_wins`, `total_losses`, `total_games_played`, and `current_streak`).
+
+### Session End Time & Auto-Expiry
+
+* **Required at creation:** the creator picks an **Ends at** clock time (default: 2 hours from now, rounded up to the next half hour; a time earlier than now means after midnight).
+* **Last 15 minutes:** every player and the laptop display show "Session ends at HH:MM · N min left". Only QMs see the extend controls (**+15 min**, **+30 min**, **+1 hr**, **Pick time**). QMs can also change the end time any time from settings (extend or shorten).
+* **At the end time ("time's up"):** no new matches are suggested or approved; running matches continue and can be scored and submitted. Everyone sees "Time's up — finishing current matches". A QM extending the session lifts this.
+* **Auto-close:** the session becomes `COMPLETED` as soon as it is past its end time and no match is in progress: immediately at the end time if courts are idle, otherwise when the last running match is submitted or cancelled. A server sweep checks every 15 s and pushes the change to all clients.
+* Matchmaking has no "last call" cutoff before the end time; the QM decides whether to approve a late match.
+* Countdowns use the server's clock (sent with each snapshot), so phones with a wrong clock still count down correctly.
 
 ### Cancelled Matches
 
@@ -218,6 +242,12 @@ The client app uses **One-Screen Role Morphing** — players never navigate menu
    * **Scoring rules (configurable per session):** rally scoring to `points_to_win`. If `win_by_two = 1`, a team must lead by 2, up to `point_cap` (first to the cap wins). When the winning condition is reached the controller prompts the umpire to confirm the end of the match. Submitting a tied score is rejected.
 
 **QM Overlay:** Players with `is_qm = 1` additionally see a QM panel on the same screen: the suggested next match (4 players, umpire, court) with **[ Approve & Start Match ]**, swap dropdowns, a cancel-match control for in-progress matches, and session settings.
+
+**Match History:** The session screen lists tonight's finished matches (teams, final score, winner, court, umpire, duration). **My match history** lists the player's own matches across all sessions (via the `match_players(player_id, created_at DESC)` index). Tapping a match opens its point-by-point score log from `score_events`, with undos marked.
+
+**Umpire Full Screen:** The umpire controller has a full-screen button where the browser supports it (Android, desktop, iPad). iPhone Safari does not allow full screen for web pages; there the app is launched from the home screen (**Share → Add to Home Screen**; the page ships a web app manifest and Apple meta tags), which opens without browser bars. The controller also requests a screen wake lock, which browsers only grant on HTTPS/localhost.
+
+**Vibration:** `navigator.vibrate` buzzes the phone on assignment on Android, while the page is open. iOS does not support web vibration in any browser, and no browser can alert a page whose screen is off without HTTPS push notifications (roadmap).
 
 **Laptop Display (`/display?code=XXXXXX`):** A read-only page for the host laptop or a court-side screen: a large join QR and code beside live court scoreboards and the queue (who is up next). It watches the session as a spectator and does not join the roster.
 

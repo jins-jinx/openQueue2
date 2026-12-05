@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { AuthResult, Me } from '../../shared/types';
 import { api, ApiError, store } from './api';
 import { DisplayScreen } from './display';
+import { defaultEndPicker, pickerToIso } from './endtime';
 import { useSpectate } from './invite';
 import { SessionScreen } from './session';
 import { Button, ErrorText, Field, inputClass } from './ui';
@@ -357,6 +358,7 @@ function CreateSession(props: {
     winByTwo: true,
     pointCap: 30 as number | null,
     qmPin: '',
+    endsAt: defaultEndPicker(),
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -369,7 +371,7 @@ function CreateSession(props: {
     try {
       // The host needs a profile too; make one on the spot if they don't have one.
       if (!props.me) props.onSignedUp(await api<AuthResult>('/register', { name: yourName }));
-      const { joinCode } = await api<{ joinCode: string }>('/sessions', f);
+      const { joinCode } = await api<{ joinCode: string }>('/sessions', { ...f, endsAt: pickerToIso(f.endsAt) });
       props.onCreated(joinCode);
     } catch (err) {
       setError((err as Error).message);
@@ -388,6 +390,9 @@ function CreateSession(props: {
         )}
         <Field label="Session name">
           <input class={inputClass} value={f.name} onInput={(e) => set('name', e.currentTarget.value)} required maxLength={60} />
+        </Field>
+        <Field label="Ends at" hint="The session closes by itself at this time (after any running matches finish). QMs can extend it.">
+          <input class={inputClass} type="time" value={f.endsAt} onInput={(e) => set('endsAt', e.currentTarget.value)} required />
         </Field>
         <div class="grid grid-cols-2 gap-3">
           <Field label="Courts">

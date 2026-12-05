@@ -23,6 +23,11 @@ export const sessions = sqliteTable('sessions', {
   winByTwo: integer('win_by_two').notNull().default(1),
   pointCap: integer('point_cap'),
   status: text('status', { enum: ['ACTIVE', 'COMPLETED'] }).notNull(),
+  /**
+   * ISO-8601 time the session ends. Past it, no new matches start; the session completes once its
+   * running matches finish. NULL (sessions from before this existed) = never auto-ends.
+   */
+  endsAt: text('ends_at'),
   createdAt: text('created_at').notNull(),
 });
 
@@ -86,4 +91,20 @@ export const matchPlayers = sqliteTable(
     index('match_players_player_created_idx').on(t.playerId, sql`${t.createdAt} DESC`),
     index('match_players_match_idx').on(t.matchId),
   ],
+);
+
+/** Every accepted score change (spec: score log). One row per umpire update, including undos. */
+export const scoreEvents = sqliteTable(
+  'score_events',
+  {
+    id: text('id').primaryKey(),
+    matchId: text('match_id').notNull().references(() => matches.id),
+    /** The match's score_version after this change, so events order exactly as applied. */
+    scoreVersion: integer('score_version').notNull(),
+    teamAScore: integer('team_a_score').notNull(),
+    teamBScore: integer('team_b_score').notNull(),
+    actorId: text('actor_id').notNull().references(() => players.id),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('score_events_match_version_uq').on(t.matchId, t.scoreVersion)],
 );

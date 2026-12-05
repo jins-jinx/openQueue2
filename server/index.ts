@@ -50,6 +50,21 @@ app.get('/api/me', (req, res) => {
   res.json(service.playerByToken(bearer(req)));
 });
 
+app.get('/api/me/matches', (req, res) => {
+  const me = service.playerByToken(bearer(req));
+  res.json(service.playerMatches(me.id, Number(req.query.limit ?? 30)));
+});
+
+app.get('/api/sessions/:code/matches', (req, res) => {
+  service.playerByToken(bearer(req));
+  res.json(service.sessionMatches(service.sessionIdByCode(req.params.code)));
+});
+
+app.get('/api/matches/:id', (req, res) => {
+  service.playerByToken(bearer(req));
+  res.json(service.matchDetail(req.params.id));
+});
+
 app.post('/api/sessions', (req, res) => {
   const me = service.playerByToken(bearer(req));
   res.json(service.createSession(me.id, req.body ?? {}));
@@ -183,11 +198,37 @@ io.on('connection', (socket: S) => {
   socket.on('qm:cancelMatch', handler(socket, (sid, matchId: string) => service.cancelMatch(sid, me, matchId)));
   socket.on('qm:settings', handler(socket, (sid, s) => service.updateSettings(sid, me, s)));
   socket.on('qm:addCourt', handler(socket, (sid) => service.addCourt(sid, me)));
+  socket.on(
+    'qm:endTime',
+    handler(socket, (sid, endsAt: string) => {
+      service.setEndTime(sid, me, endsAt);
+      closingAnnounced.delete(sid); // if extended past "time's up", announce again next time
+    }),
+  );
   socket.on('qm:removeCourt', handler(socket, (sid, courtId: string) => service.removeCourt(sid, me, courtId)));
   socket.on('qm:endSession', handler(socket, (sid) => service.endSession(sid, me)));
   socket.on('umpire:score', handler(socket, (sid, u) => service.updateScore(sid, me, u)));
   socket.on('umpire:submit', handler(socket, (sid, u) => service.submit(sid, me, u)));
 });
+
+// Auto-expiry sweep: close sessions past their end time, and push "time's up" to clients once.
+const closingAnnounced = new Set<string>();
+setInterval(() => {
+  try {
+    const { completed, closing } = service.expireDue();
+    for (const id of completed) {
+      closingAnnounced.delete(id);
+      broadcast(id);
+    }
+    for (const id of closing)
+      if (!closingAnnounced.has(id)) {
+        closingAnnounced.add(id);
+        broadcast(id);
+      }
+  } catch (e) {
+    console.error('Session expiry sweep failed', e);
+  }
+}, 15_000).unref();
 
 function lanUrls(): string[] {
   const port = PORT === 80 ? '' : `:${PORT}`;

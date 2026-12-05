@@ -3,6 +3,8 @@ import type { CourtView, LiveMatch, Me, PlayerStatus, RosterEntry, SessionSnapsh
 import { call, connectSocket, store, type QSocket } from './api';
 import { BecomeQm, QmPanel } from './qm';
 import { Button, Card, useAction, useToast } from './ui';
+import { EndTimeBanner, endPhase, fmtTime, useServerNow } from './endtime';
+import { MyHistorySheet, SessionHistory } from './history';
 import { UmpireController } from './umpire';
 
 export interface Ctx {
@@ -12,6 +14,8 @@ export interface Ctx {
   nameOf: (playerId: string) => string;
   courtOf: (courtId: string) => CourtView | undefined;
   showError: (msg: string) => void;
+  /** Current time on the server's clock (ms). */
+  now: number;
 }
 
 export function SessionScreen(props: {
@@ -76,6 +80,7 @@ export function SessionScreen(props: {
     props.onLeave();
   };
 
+  const now = useServerNow(snap);
   const [showCode, setShowCode] = useState(false);
   const [codeUnsaved, setCodeUnsaved] = useState(store.codeUnsaved);
 
@@ -96,6 +101,7 @@ export function SessionScreen(props: {
     nameOf: (id) => names.get(id) ?? '?',
     courtOf: (id) => snap.courts.find((c) => c.id === id),
     showError,
+    now,
   };
   const myCourt = snap.courts.find((c) => c.match && matchHas(c.match, props.me.id));
 
@@ -114,7 +120,8 @@ export function SessionScreen(props: {
         <div>
           <h1 class="text-xl font-black leading-tight">{snap.session.name}</h1>
           <p class="text-sm text-neutral-400">
-            Code <span class="font-mono text-neutral-200">{snap.session.joinCode}</span> · {props.me.name}
+            Code <span class="font-mono text-neutral-200">{snap.session.joinCode}</span>
+            {snap.session.endsAt && snap.session.status === 'ACTIVE' && <> · ends {fmtTime(snap.session.endsAt)}</>} · {props.me.name}
             {mine.isQm && <span class="ml-2 rounded bg-lime-400 px-1.5 py-0.5 text-xs font-bold text-neutral-950">QM</span>}
           </p>
         </div>
@@ -145,6 +152,7 @@ export function SessionScreen(props: {
       )}
 
       {!connected && <OfflineBar />}
+      <EndTimeBanner snap={snap} now={now} isQm={mine.isQm} socket={socketRef.current} onError={showError} />
       {snap.session.status === 'COMPLETED' && (
         <Card class="bg-neutral-800 text-center">This session has ended. Thanks for playing!</Card>
       )}
@@ -152,6 +160,7 @@ export function SessionScreen(props: {
       <MyCard ctx={ctx} mine={mine} court={myCourt} />
       {mine.isQm ? <QmPanel ctx={ctx} /> : snap.session.status === 'ACTIVE' && <BecomeQm ctx={ctx} />}
       <Courts ctx={ctx} />
+      <SessionHistory ctx={ctx} />
       <Roster ctx={ctx} />
 
       {showCode && (
@@ -183,12 +192,19 @@ function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: Cou
   const [run, busy] = useAction(ctx.showError);
   const setReady = (ready: boolean) => run(() => call(ctx.socket.timeout(8000).emitWithAck('player:ready', ready)));
   const ended = snap.session.status !== 'ACTIVE';
+  const [history, setHistory] = useState(false);
 
   const stats = (
-    <div class="grid grid-cols-3 gap-2 text-center">
-      <Stat label="Games tonight" value={mine.gamesPlayed} />
-      <Stat label="Career W–L" value={`${me.totalWins}–${me.totalLosses}`} />
-      <Stat label="Streak" value={me.currentStreak > 0 ? `W${me.currentStreak}` : me.currentStreak < 0 ? `L${-me.currentStreak}` : '–'} />
+    <div class="space-y-2">
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <Stat label="Games tonight" value={mine.gamesPlayed} />
+        <Stat label="Career W–L" value={`${me.totalWins}–${me.totalLosses}`} />
+        <Stat label="Streak" value={me.currentStreak > 0 ? `W${me.currentStreak}` : me.currentStreak < 0 ? `L${-me.currentStreak}` : '–'} />
+      </div>
+      <Button variant="ghost" class="w-full py-1 text-sm" onClick={() => setHistory(true)}>
+        My match history
+      </Button>
+      {history && <MyHistorySheet meId={me.id} onClose={() => setHistory(false)} />}
     </div>
   );
 
@@ -249,7 +265,8 @@ function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: Cou
   );
 }
 
-function queueMessage({ snap, courtOf }: Ctx, myId: string): string {
+function queueMessage({ snap, courtOf, now }: Ctx, myId: string): string {
+  if (endPhase(snap, now) === 'timesUp') return 'Time’s up — no new matches unless a QM extends the session';
   const s = snap.suggestion;
   if (s) {
     const n = courtOf(s.courtId)?.courtNumber;
