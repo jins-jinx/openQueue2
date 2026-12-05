@@ -1,9 +1,9 @@
 /**
- * "You're up" chime, synthesised with Web Audio (no file to load, works offline).
+ * Short UI sounds, synthesised with Web Audio (no files to load, works offline).
  *
  * Phones only let a page make sound after the user has touched it, so the audio context is
- * unlocked on the first tap anywhere (e.g. "I'm ready"). Like vibration, it only plays while the
- * page is open with the screen on.
+ * unlocked on the first tap anywhere (e.g. "I'm ready"). Like vibration, sounds only play while
+ * the page is open with the screen on. All sounds respect the mute toggle (except a forced test).
  */
 
 const SOUND_KEY = 'oq.sound';
@@ -36,24 +36,79 @@ export function installAudioUnlock() {
     }, { passive: true });
 }
 
-/** Three rising notes, played twice. Silently does nothing if sound is off or not yet unlocked. */
-export function playUpChime(force = false) {
+interface Tone {
+  freq: number;
+  /** Seconds from the start of this sound. */
+  at: number;
+  dur: number;
+  gain?: number;
+  type?: OscillatorType;
+}
+
+/** Play a sequence of short tones. Silently does nothing if muted (unless forced) or not unlocked. */
+function play(seq: Tone[], force = false) {
   if ((!force && !soundEnabled()) || !ctx) return;
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  const notes = [1046.5, 1318.5, 1568]; // C6 E6 G6
-  const t0 = ctx.currentTime + 0.05;
-  for (let rep = 0; rep < 2; rep++)
-    notes.forEach((freq, i) => {
-      const start = t0 + rep * 0.7 + i * 0.14;
-      const osc = ctx!.createOscillator();
-      const gain = ctx!.createGain();
-      osc.type = 'triangle';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.6, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
-      osc.connect(gain).connect(ctx!.destination);
-      osc.start(start);
-      osc.stop(start + 0.4);
-    });
+  const t0 = ctx.currentTime + 0.02;
+  for (const n of seq) {
+    const start = t0 + n.at;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = n.type ?? 'triangle';
+    osc.frequency.value = n.freq;
+    const peak = n.gain ?? 0.5;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + n.dur);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + n.dur + 0.02);
+  }
+}
+
+// Note frequencies used below (Hz): C5 523, E5 659, G5 784, C6 1047, E6 1319, G6 1568.
+
+/** "You're up!" — three rising notes, played twice. The strongest alert. */
+export function playUpChime(force = false) {
+  const notes = [1047, 1319, 1568];
+  play(
+    [0, 1].flatMap((rep) => notes.map((freq, i) => ({ freq, at: rep * 0.7 + i * 0.14, dur: 0.35, gain: 0.6 }))),
+    force,
+  );
+}
+
+/** Someone joined the session — soft single blip (heard by everyone already in). */
+export function playJoin() {
+  play([{ freq: 784, at: 0, dur: 0.18, gain: 0.25, type: 'sine' }]);
+}
+
+/** You tapped "I'm ready" — quick rising confirmation. */
+export function playReady() {
+  play([
+    { freq: 659, at: 0, dur: 0.12, gain: 0.4 },
+    { freq: 988, at: 0.1, dur: 0.16, gain: 0.4 },
+  ]);
+}
+
+/** A match is suggested and waiting for QM approval — gentle two-note notification. */
+export function playPending() {
+  play([
+    { freq: 880, at: 0, dur: 0.22, gain: 0.35, type: 'sine' },
+    { freq: 1175, at: 0.18, dur: 0.3, gain: 0.35, type: 'sine' },
+  ]);
+}
+
+/** Umpire added a point — short pop, pitched a little by team. */
+export function playPoint(team: 'a' | 'b') {
+  play([{ freq: team === 'a' ? 740 : 620, at: 0, dur: 0.09, gain: 0.5, type: 'square' }]);
+}
+
+/** A game ended — short triumphant fanfare (heard across the session). */
+export function playGameOver() {
+  play([
+    { freq: 784, at: 0, dur: 0.16, gain: 0.5 },
+    { freq: 1047, at: 0.14, dur: 0.16, gain: 0.5 },
+    { freq: 1319, at: 0.28, dur: 0.16, gain: 0.5 },
+    { freq: 1568, at: 0.42, dur: 0.5, gain: 0.55 },
+  ]);
 }

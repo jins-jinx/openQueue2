@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { playUpChime, setSoundEnabled, soundEnabled } from './sound';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -74,4 +75,24 @@ export function useAction(onError: (msg: string) => void) {
     }
   };
   return [run, busy] as const;
+}
+
+/** 🔔 on/off for all app sounds; turning it on plays a chime once as a test. Saved per phone. */
+export function SoundToggle() {
+  const [on, setOn] = useState(soundEnabled());
+  return (
+    <button
+      type="button"
+      class={`py-1 text-sm ${on ? 'text-neutral-300' : 'text-neutral-600 line-through'}`}
+      aria-label={on ? 'Turn sounds off' : 'Turn sounds on'}
+      title={on ? 'Sounds on' : 'Sounds off'}
+      onClick={() => {
+        setSoundEnabled(!on);
+        setOn(!on);
+        if (!on) playUpChime(true);
+      }}
+    >
+      🔔
+    </button>
+  );
 }

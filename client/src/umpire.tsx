@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { canScore, isWon, type ScoringRules } from '../../shared/scoring';
+import { playPoint } from './sound';
 import type { CourtView, LiveMatch } from '../../shared/types';
 import { call } from './api';
 import type { Ctx } from './session';
-import { Button, useAction } from './ui';
+import { Button, SoundToggle, useAction } from './ui';
 
 interface Score {
   a: number;
@@ -62,6 +63,7 @@ export function UmpireController({ ctx, court, match }: { ctx: Ctx; court: Court
   const point = (team: 'a' | 'b') => {
     const { a, b } = local.current;
     if (!canScore(a, b, rules)) return;
+    playPoint(team);
     history.current.push({ a, b });
     send(team === 'a' ? a + 1 : a, team === 'b' ? b + 1 : b);
   };
@@ -85,21 +87,36 @@ export function UmpireController({ ctx, court, match }: { ctx: Ctx; court: Court
   const fs = useFullscreen();
   useWakeLock();
 
+  // "Full screen" means the OS kind where it exists (Android/desktop), otherwise an in-app focus
+  // mode that hides the header so the score pads fill all the space Safari leaves (iPhone's best).
+  const [focus, setFocus] = useState(false);
+  const big = fs.supported ? fs.active : focus;
+  const toggleBig = () => (fs.supported ? fs.toggle() : setFocus((f) => !f));
+
   return (
-    <main class="flex h-dvh flex-col bg-neutral-950 select-none">
-      <header class="flex items-center justify-between gap-2 px-4 py-2 text-sm">
-        <span class="min-w-0">
-          <span class="font-bold">Court {court.courtNumber} · Umpiring</span>
-          <span class="block truncate text-neutral-400">{ruleText}</span>
-        </span>
-        {fs.supported ? (
-          <Button variant="secondary" class="shrink-0 px-3 py-2 text-sm" onClick={fs.toggle}>
-            {fs.active ? 'Exit full screen' : '⛶ Full screen'}
-          </Button>
-        ) : (
-          fs.iosHint && <span class="shrink-0 text-right text-xs text-neutral-500">Full screen: Share →<br />Add to Home Screen</span>
-        )}
-      </header>
+    <main class="relative flex h-dvh flex-col bg-neutral-950 select-none">
+      {big ? (
+        <button
+          type="button"
+          onClick={toggleBig}
+          class="absolute right-2 top-2 z-10 rounded-full bg-black/50 px-3 py-1 text-sm font-semibold text-white"
+        >
+          Exit full screen ✕
+        </button>
+      ) : (
+        <header class="flex items-center justify-between gap-2 px-4 py-2 text-sm">
+          <span class="min-w-0">
+            <span class="font-bold">Court {court.courtNumber} · Umpiring</span>
+            <span class="block truncate text-neutral-400">{ruleText}</span>
+          </span>
+          <span class="flex shrink-0 items-center gap-2">
+            <SoundToggle />
+            <Button variant="secondary" class="px-3 py-2 text-sm" onClick={toggleBig}>
+              ⛶ Full screen
+            </Button>
+          </span>
+        </header>
+      )}
 
       <div class="grid flex-1 grid-rows-2 gap-2 px-2 landscape:grid-cols-2 landscape:grid-rows-1">
         <TeamPad label="TEAM A" names={match.teamA.map(ctx.nameOf)} score={a} disabled={won} color="bg-sky-600 active:bg-sky-500" onTap={() => point('a')} />
@@ -172,9 +189,7 @@ function useFullscreen() {
     else (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.())?.catch?.(() => {});
   };
 
-  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const iosHint = !standalone && /iPhone|iPod/.test(navigator.userAgent);
-  return { supported, active, toggle, iosHint };
+  return { supported, active, toggle };
 }
 
 /**

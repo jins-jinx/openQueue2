@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CourtView, LiveMatch, Me, PlayerStatus, RosterEntry, SessionSnapshot } from '../../shared/types';
 import { call, connectSocket, store, type QSocket } from './api';
 import { BecomeQm, QmPanel } from './qm';
-import { Button, Card, useAction, useToast } from './ui';
+import { Button, Card, SoundToggle, useAction, useToast } from './ui';
 import { EndTimeBanner, endPhase, fmtTime, useServerNow } from './endtime';
-import { playUpChime, setSoundEnabled, soundEnabled } from './sound';
+import { playGameOver, playJoin, playPending, playReady, playUpChime } from './sound';
 import { MyHistorySheet, SessionHistory } from './history';
 import { UmpireController } from './umpire';
 
@@ -71,6 +71,22 @@ export function SessionScreen(props: {
       props.refreshMe();
     }
   }, [status]);
+
+  // Event sounds (join, waiting-for-approval, game ended), edge-detected from the snapshot.
+  const soundPrev = useRef<{ roster: number; pending: boolean; finished: number } | null>(null);
+  useEffect(() => {
+    if (!snap || !mine) return;
+    const inPending =
+      !!snap.suggestion &&
+      (mine.isQm || [...snap.suggestion.teamA, ...snap.suggestion.teamB, snap.suggestion.umpireId].includes(props.me.id));
+    const cur = { roster: snap.roster.length, pending: inPending, finished: snap.finishedMatches };
+    const prev = soundPrev.current;
+    soundPrev.current = cur;
+    if (!prev) return; // first snapshot: set the baseline, don't replay history
+    if (cur.roster > prev.roster) playJoin();
+    if (cur.pending && !prev.pending) playPending();
+    if (cur.finished > prev.finished) playGameOver();
+  }, [snap]);
 
   /** Take me off the roster on the server, then go back to the home screen. */
   const leave = async () => {
@@ -180,26 +196,6 @@ export function SessionScreen(props: {
   );
 }
 
-/** 🔔 on/off for the "you're up" chime; turning it on plays it once as a test. */
-function SoundToggle() {
-  const [on, setOn] = useState(soundEnabled());
-  return (
-    <button
-      type="button"
-      class={`py-1 text-sm ${on ? 'text-neutral-300' : 'text-neutral-600 line-through'}`}
-      aria-label={on ? 'Turn sound alert off' : 'Turn sound alert on'}
-      title={on ? 'Sound alert on' : 'Sound alert off'}
-      onClick={() => {
-        setSoundEnabled(!on);
-        setOn(!on);
-        if (!on) playUpChime(true);
-      }}
-    >
-      🔔
-    </button>
-  );
-}
-
 const matchHas = (m: LiveMatch, id: string) => m.umpireId === id || m.teamA.includes(id) || m.teamB.includes(id);
 
 function OfflineBar() {
@@ -213,7 +209,10 @@ function OfflineBar() {
 function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: CourtView }) {
   const { snap, me } = ctx;
   const [run, busy] = useAction(ctx.showError);
-  const setReady = (ready: boolean) => run(() => call(ctx.socket.timeout(8000).emitWithAck('player:ready', ready)));
+  const setReady = (ready: boolean) => {
+    if (ready) playReady();
+    return run(() => call(ctx.socket.timeout(8000).emitWithAck('player:ready', ready)));
+  };
   const ended = snap.session.status !== 'ACTIVE';
   const [history, setHistory] = useState(false);
 
