@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CourtView, LiveMatch, Me, PlayerStatus, RosterEntry, SessionSnapshot } from '../../shared/types';
-import { call, connectSocket, type QSocket } from './api';
+import { call, connectSocket, store, type QSocket } from './api';
 import { BecomeQm, QmPanel } from './qm';
 import { Button, Card, useAction, useToast } from './ui';
 import { UmpireController } from './umpire';
@@ -66,6 +66,9 @@ export function SessionScreen(props: {
     }
   }, [status]);
 
+  const [showCode, setShowCode] = useState(false);
+  const [codeUnsaved, setCodeUnsaved] = useState(store.codeUnsaved);
+
   const names = useMemo(() => new Map(snap?.roster.map((r) => [r.playerId, r.name])), [snap]);
 
   if (!snap || !mine || !socketRef.current)
@@ -105,8 +108,31 @@ export function SessionScreen(props: {
             {mine.isQm && <span class="ml-2 rounded bg-lime-400 px-1.5 py-0.5 text-xs font-bold text-neutral-950">QM</span>}
           </p>
         </div>
-        <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => props.onLeave()}>Leave</Button>
+        <div class="flex shrink-0 gap-3">
+          <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => setShowCode(true)}>My code</Button>
+          <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => props.onLeave()}>Leave</Button>
+        </div>
       </header>
+
+      {codeUnsaved && (
+        <Card class="space-y-3 border-2 border-amber-400/60">
+          <p class="font-semibold">Save your player code</p>
+          <p class="text-center font-mono text-3xl font-black tracking-widest text-amber-300">{props.me.recoveryCode}</p>
+          <p class="text-sm text-neutral-400">
+            Screenshot this. It’s how you get your profile and stats back on another phone or after clearing your browser.
+          </p>
+          <Button
+            variant="secondary"
+            class="w-full"
+            onClick={() => {
+              store.codeUnsaved = false;
+              setCodeUnsaved(false);
+            }}
+          >
+            I saved it
+          </Button>
+        </Card>
+      )}
 
       {!connected && <OfflineBar />}
       {snap.session.status === 'COMPLETED' && (
@@ -118,6 +144,14 @@ export function SessionScreen(props: {
       <Courts ctx={ctx} />
       <Roster ctx={ctx} />
 
+      {showCode && (
+        <button type="button" onClick={() => setShowCode(false)} class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-neutral-950/95 p-8 text-center">
+          <p class="text-neutral-400">{props.me.name}, your player code is</p>
+          <p class="font-mono text-5xl font-black tracking-widest text-amber-300">{props.me.recoveryCode}</p>
+          <p class="max-w-xs text-sm text-neutral-400">Use it with “Played before?” to get your profile back on any phone.</p>
+          <p class="text-sm text-neutral-600">Tap anywhere to close</p>
+        </button>
+      )}
       {alert && myCourt?.match && <MatchAlert ctx={ctx} court={myCourt} match={myCourt.match} onClose={() => setAlert(false)} />}
       {toast}
     </main>

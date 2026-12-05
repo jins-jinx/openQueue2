@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../server/db/client';
 import { AppError, Service } from '../server/service';
@@ -16,11 +17,11 @@ const ids: Record<string, string> = {};
 
 function setup(names: string[], rules = { pointsToWin: 21, winByTwo: true, pointCap: 30 }, courts = 1) {
   svc = new Service(openDb(':memory:'), fakeClock());
-  qm = svc.register('Qm', 'E-QM').player.id;
+  qm = svc.register('Qm').player.id;
   joinCode = svc.createSession(qm, { name: 'Thursday', qmPin: '1234', courts, ...rules }).joinCode;
   sid = svc.joinSession(qm, joinCode);
   for (const n of names) {
-    ids[n] = svc.register(n, `E-${n}`).player.id;
+    ids[n] = svc.register(n).player.id;
     svc.joinSession(ids[n], joinCode);
   }
 }
@@ -38,14 +39,30 @@ const status = (n: string) => svc.snapshot(sid).roster.find((r) => r.playerId ==
 describe('identity', () => {
   beforeEach(() => setup([]));
 
-  it('rejects duplicate employee IDs and recovers by employee ID (case-insensitive)', () => {
-    const first = svc.register('Ana', 'emp-7');
-    expect(() => svc.register('Ana2', 'EMP-7')).toThrow(AppError);
-    const rec = svc.recover(' emp-7 ');
+  it('signs up with a name only and recovers by player code', () => {
+    const first = svc.register('Ana');
+    expect(first.player.recoveryCode).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+    expect(svc.register('Ana').player.recoveryCode).not.toBe(first.player.recoveryCode); // names needn't be unique
+
+    // Typed sloppily: lower case, no dash, spaces.
+    const typed = ` ${first.player.recoveryCode.replace('-', '').toLowerCase()} `;
+    const rec = svc.recover(typed);
     expect(rec.player.id).toBe(first.player.id);
     expect(rec.token).not.toBe(first.token);
     expect(() => svc.playerByToken(first.token)).toThrow(AppError); // old device logged out
     expect(svc.playerByToken(rec.token).id).toBe(first.player.id);
+
+    expect(() => svc.recover('ZZZZ-ZZZZ')).toThrow(/No player/);
+    expect(() => svc.recover('ABC')).toThrow(/8 letters/);
+  });
+
+  it('accepts O/I/L typed for 0/1 in older hex codes', () => {
+    const p = svc.register('Old');
+    // Simulate a backfilled hex code.
+    (svc as unknown as { db: import('../server/db/client').DB }).db.run(
+      sql`update players set recovery_code = 'A01B-10C0' where id = ${p.player.id}`,
+    );
+    expect(svc.recover('aolb-iOcO').player.id).toBe(p.player.id);
   });
 });
 
@@ -132,7 +149,7 @@ describe('queue and match lifecycle', () => {
     const { match } = startSuggested();
     svc.submit(sid, ids.e, { matchId: match.id, teamAScore: 21, teamBScore: 10 });
     readyAll(['a', 'b', 'c', 'd']); // 1 game each
-    const late = svc.register('late', 'E-late').player.id;
+    const late = svc.register('late').player.id;
     svc.joinSession(late, joinCode);
     svc.setReady(sid, late, true);
     readyAll(['e']);

@@ -18,7 +18,8 @@ Badminton venues typically have thick concrete walls and poor cellular reception
 * **Zero-Friction Access:**
   * **Primary:** Router DNS redirection (e.g., `http://badminton.lan` → host laptop IP) so players never have to type raw IP addresses.
   * **Secondary:** mDNS (`http://badminton.local`). Note: `.local` resolution is unreliable on many Android browsers, so it must not be the only access path.
-  * **Session QR Code:** Encodes the local Wi-Fi credentials and/or the direct local session URL.
+  * **Session QR Code:** Encodes the direct session URL (`/?code=XXXXXX`). Players scan it with their normal phone camera. It is shown full-screen from the QM's phone (**Show join QR**) and on the laptop display page (§7). Phones must already be on the venue Wi-Fi.
+  * **QR never points at `localhost`:** when the page showing the QR is opened on the host laptop itself, the QR uses the laptop's LAN address (or `PUBLIC_URL`, e.g. `http://badminton.lan`, if set).
 * **Fully Offline:** No CDN dependencies (fonts, CSS, JS). The frontend is bundled locally with **Vite** and served as static files by the Node server.
 * **Future Online Migration Path:**
   * Built using **Drizzle ORM** with standard SQL data types (`INTEGER`, `TEXT`, `REAL`, ISO-8601 timestamps) so migrating from local **SQLite** to cloud **PostgreSQL** requires only updating the connection string and running migrations.
@@ -37,8 +38,9 @@ Optimized for sub-second load times and zero input lag on older or budget smartp
 Every participant connected to the session is a **Player**. Additional capabilities (Umpire, Queue Master) are layered on top of a player — they are not separate accounts.
 
 1. **Player:**
-   * Registers once with a name and **employee ID** (persisted via `localStorage` auth token for instant future logins).
-   * **Account recovery:** If the token is lost (new phone, cleared browser), the player enters their employee ID to reclaim their existing profile; the server issues a new `auth_token` and invalidates the old one.
+   * **Join-first onboarding:** Scanning the QR opens a live preview of the session (name, players present, court scores) with a single **Your name → JOIN SESSION** step. There is no separate sign-up screen.
+   * Joining creates a profile from the name alone (persisted via `localStorage` auth token for instant future logins). The server generates a **player code** (e.g. `KX7M-42PQ`) that the player is prompted to screenshot; it can be viewed again any time via **My code**.
+   * **Account recovery:** If the token is lost (new phone, cleared browser), the player enters their player code ("Played before?") to reclaim their existing profile; the server issues a new `auth_token` and invalidates the old one.
    * Toggles **"Ready"** status when physically prepared to play.
    * Views live court assignments, queue position, and real-time scores across all courts.
 2. **Umpire (temporary, per match):**
@@ -104,7 +106,7 @@ To avoid expensive `COUNT` and `JOIN` aggregations when the database grows to mi
 |-|-|-|-|
 |`id`|`TEXT`|`PRIMARY KEY`|UUIDv4|
 |`name`|`TEXT`|`NOT NULL`|Display name / nickname|
-|`employee_id`|`TEXT`|`UNIQUE, NOT NULL`|Company identifier; used for account recovery|
+|`recovery_code`|`TEXT`|`UNIQUE, NOT NULL`|Auto-generated player code (`XXXX-XXXX`, no look-alike characters); used for account recovery|
 |`auth_token`|`TEXT`|`UNIQUE, NOT NULL`|Stored in client `localStorage` for 1-tap session rejoin; rotated on recovery|
 |`total_wins`|`INTEGER`|`DEFAULT 0`|Pre-aggregated career wins|
 |`total_losses`|`INTEGER`|`DEFAULT 0`|Pre-aggregated career losses|
@@ -216,8 +218,10 @@ The client app uses **One-Screen Role Morphing** — players never navigate menu
 
 **QM Overlay:** Players with `is_qm = 1` additionally see a QM panel on the same screen: the suggested next match (4 players, umpire, court) with **[ Approve & Start Match ]**, swap dropdowns, a cancel-match control for in-progress matches, and session settings.
 
+**Laptop Display (`/display?code=XXXXXX`):** A read-only page for the host laptop or a court-side screen: a large join QR and code beside live court scoreboards and the queue (who is up next). It watches the session as a spectator and does not join the roster.
+
 ## 8. Future Roadmap (Post-MVP)
 
 * Cloud migration (SQLite → PostgreSQL) for persistent cross-session leaderboards, win/loss ratios, and ELO skill balancing.
 * Automated court fee splitting & payment status tracker per session.
-* Public "Jumbotron" spectator view for a court-side tablet or laptop.
+* Richer "Jumbotron" view (the MVP has a basic laptop display, §7).

@@ -4,7 +4,8 @@ import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqli
 export const players = sqliteTable('players', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  employeeId: text('employee_id').notNull().unique(),
+  /** Auto-generated code (e.g. KX7M-42PQ) the player saves to reclaim their profile on another device. */
+  recoveryCode: text('recovery_code').notNull().unique(),
   authToken: text('auth_token').notNull().unique(),
   totalWins: integer('total_wins').notNull().default(0),
   totalLosses: integer('total_losses').notNull().default(0),

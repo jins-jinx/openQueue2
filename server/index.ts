@@ -31,11 +31,19 @@ const bearer = (req: Request) => req.headers.authorization?.replace(/^Bearer\s+/
 // ───────────── REST: identity + session creation ─────────────
 
 app.post('/api/register', (req, res) => {
-  res.json(service.register(req.body?.name, req.body?.employeeId));
+  res.json(service.register(req.body?.name));
 });
 
 app.post('/api/recover', (req, res) => {
-  res.json(service.recover(req.body?.employeeId));
+  res.json(service.recover(req.body?.code));
+});
+
+/**
+ * Where phones can reach this server. The QR code must never point at `localhost` (that would be
+ * the phone itself), so a page opened on the host laptop uses this instead of its own address.
+ */
+app.get('/api/server-info', (_req, res) => {
+  res.json({ publicUrl: process.env.PUBLIC_URL?.replace(/\/$/, '') ?? null, lanUrls: lanUrls() });
 });
 
 app.get('/api/me', (req, res) => {
@@ -71,13 +79,15 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string,
 });
 
 interface SocketData {
-  playerId: string;
+  /** Unset for spectators (join preview, laptop display), who can only watch. */
+  playerId?: string;
   sessionId?: string;
 }
 type S = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 io.use((socket, next) => {
   try {
+    if (socket.handshake.auth?.spectate === true) return next();
     socket.data.playerId = service.playerByToken(socket.handshake.auth?.token).id;
     next();
   } catch (e) {
@@ -113,7 +123,7 @@ function handler<A extends unknown[], T>(socket: S, fn: (sessionId: string, ...a
 }
 
 function joinRoom(socket: S, joinCode: unknown): string {
-  const sessionId = service.joinSession(socket.data.playerId, joinCode);
+  const sessionId = service.joinSession(socket.data.playerId!, joinCode);
   if (socket.data.sessionId && socket.data.sessionId !== sessionId) socket.leave(room(socket.data.sessionId));
   socket.data.sessionId = sessionId;
   socket.join(room(sessionId));
@@ -121,6 +131,18 @@ function joinRoom(socket: S, joinCode: unknown): string {
 }
 
 io.on('connection', (socket: S) => {
+  // Spectators get live state for one session and nothing else: no roster entry, no actions.
+  if (!socket.data.playerId) {
+    try {
+      const sessionId = service.sessionIdByCode(socket.handshake.auth?.joinCode);
+      socket.data.sessionId = sessionId;
+      socket.join(room(sessionId));
+      socket.emit('state', service.snapshot(sessionId));
+    } catch (e) {
+      socket.emit('joinError', e instanceof AppError ? e.message : 'Could not open session');
+    }
+    return;
+  }
   const me = socket.data.playerId;
 
   // Join during the handshake so events buffered while offline (e.g. score taps) are
@@ -158,12 +180,17 @@ io.on('connection', (socket: S) => {
   socket.on('umpire:submit', handler(socket, (sid, u) => service.submit(sid, me, u)));
 });
 
-httpServer.listen(PORT, '0.0.0.0', () => {
-  const lan = Object.values(networkInterfaces())
+function lanUrls(): string[] {
+  const port = PORT === 80 ? '' : `:${PORT}`;
+  return Object.values(networkInterfaces())
     .flat()
     .filter((i) => i && i.family === 'IPv4' && !i.internal)
-    .map((i) => `http://${i!.address}:${PORT}`);
+    .map((i) => `http://${i!.address}${port}`);
+}
+
+httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`openQueue server listening on port ${PORT}`);
-  for (const url of lan) console.log(`  LAN: ${url}`);
+  for (const url of lanUrls()) console.log(`  LAN: ${url}`);
+  if (process.env.PUBLIC_URL) console.log(`  Public URL (used in QR codes): ${process.env.PUBLIC_URL}`);
   if (!existsSync(CLIENT_DIR)) console.log('  (no client build found — run `npm run build`, or use `npm run dev`)');
 });

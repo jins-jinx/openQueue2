@@ -1,8 +1,8 @@
-import QRCode from 'qrcode';
 import { useEffect, useState } from 'preact/hooks';
 import type { Suggestion } from '../../shared/types';
 import { call } from './api';
 import { ScoringFields } from './app';
+import { FullscreenQr } from './invite';
 import type { Ctx } from './session';
 import { Button, Card, Field, inputClass, useAction } from './ui';
 
@@ -33,10 +33,25 @@ export function BecomeQm({ ctx }: { ctx: Ctx }) {
 }
 
 export function QmPanel({ ctx }: { ctx: Ctx }) {
-  const active = ctx.snap.session.status === 'ACTIVE';
+  const { session } = ctx.snap;
+  const active = session.status === 'ACTIVE';
+  const [qr, setQr] = useState(false);
   return (
     <section class="space-y-2">
       <h2 class="text-sm font-semibold uppercase tracking-wider text-lime-400">Queue Master</h2>
+      {active && (
+        <div class="grid grid-cols-2 gap-2">
+          <Button onClick={() => setQr(true)}>Show join QR</Button>
+          <a
+            href={`/display?code=${session.joinCode}`}
+            target="_blank"
+            class="flex items-center justify-center rounded-xl bg-neutral-800 px-4 py-3 text-center font-semibold active:bg-neutral-700"
+          >
+            Laptop display ↗
+          </a>
+        </div>
+      )}
+      {qr && <FullscreenQr joinCode={session.joinCode} sessionName={session.name} onClose={() => setQr(false)} />}
       {active && <NextMatch ctx={ctx} />}
       {active && <LiveMatches ctx={ctx} />}
       <Admin ctx={ctx} />
@@ -165,14 +180,12 @@ function Admin({ ctx }: { ctx: Ctx }) {
   if (!open)
     return (
       <Button variant="secondary" class="w-full" onClick={() => setOpen(true)}>
-        Invite, courts & settings
+        Courts & settings
       </Button>
     );
 
   return (
     <Card class="space-y-5">
-      <Invite joinCode={session.joinCode} />
-
       {active && (
         <div class="space-y-2">
           <p class="font-semibold">Courts</p>
@@ -242,21 +255,5 @@ function Admin({ ctx }: { ctx: Ctx }) {
         Close
       </Button>
     </Card>
-  );
-}
-
-function Invite({ joinCode }: { joinCode: string }) {
-  const url = `${location.origin}/?code=${joinCode}`;
-  const [svg, setSvg] = useState('');
-  useEffect(() => {
-    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#0a0a0a', light: '#ffffff' } }).then(setSvg);
-  }, [url]);
-  return (
-    <div class="space-y-2 text-center">
-      <p class="font-semibold">Invite players</p>
-      <div class="mx-auto w-56 overflow-hidden rounded-xl bg-white p-2" dangerouslySetInnerHTML={{ __html: svg }} />
-      <p class="font-mono text-3xl font-black tracking-[0.3em]">{joinCode}</p>
-      <p class="break-all text-sm text-neutral-400">{url}</p>
-    </div>
   );
 }

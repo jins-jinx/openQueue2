@@ -19,7 +19,6 @@ const fail = (code: AppError['code'], message: string): never => {
   throw new AppError(code, message);
 };
 
-const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 function hashPin(pin: string): string {
   const salt = randomBytes(16);
@@ -40,7 +39,24 @@ function cleanText(v: unknown, field: string, max = 40): string {
   return s;
 }
 
-const normalizeEmployeeId = (v: unknown) => cleanText(v, 'Employee ID').toUpperCase();
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+/** XXXX-XXXX from an alphabet without look-alike characters (0/O, 1/I/L). */
+function newRecoveryCode(): string {
+  const c = Array.from(randomBytes(8), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+  return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
+
+/**
+ * Accept what people actually type: any case, spaces or no dash, and O/I/L for 0/1. Generated codes
+ * never contain O/I/L, so mapping them is safe (older backfilled codes are hex and may contain 0/1).
+ */
+function normalizeRecoveryCode(v: unknown): string {
+  const raw = typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  const c = raw.replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (c.length !== 8) fail('BAD_REQUEST', 'Player codes look like KX7M-42PQ (8 letters/numbers)');
+  return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
 
 function validateRules(r: { pointsToWin: unknown; winByTwo: unknown; pointCap: unknown }): ScoringRules {
   const pointsToWin = Number(r.pointsToWin);
@@ -60,7 +76,7 @@ function toMe(p: typeof players.$inferSelect): Me {
   return {
     id: p.id,
     name: p.name,
-    employeeId: p.employeeId,
+    recoveryCode: p.recoveryCode,
     totalWins: p.totalWins,
     totalLosses: p.totalLosses,
     totalGamesPlayed: p.totalGamesPlayed,
@@ -83,15 +99,16 @@ export class Service {
 
   // ───────────── Identity ─────────────
 
-  register(name: unknown, employeeId: unknown): AuthResult {
+  /** Sign up with just a name; the server generates the player code used for recovery. */
+  register(name: unknown): AuthResult {
     const n = cleanText(name, 'Name');
-    const emp = normalizeEmployeeId(employeeId);
-    if (this.db.select().from(players).where(eq(players.employeeId, emp)).get())
-      fail('CONFLICT', 'That employee ID is already registered — use "I already have an account"');
+    let recoveryCode: string;
+    do recoveryCode = newRecoveryCode();
+    while (this.db.select().from(players).where(eq(players.recoveryCode, recoveryCode)).get());
     const row = {
       id: randomUUID(),
       name: n,
-      employeeId: emp,
+      recoveryCode,
       authToken: randomBytes(32).toString('base64url'),
       createdAt: this.now(),
     };
@@ -99,14 +116,22 @@ export class Service {
     return { token: row.authToken, player: toMe(this.db.select().from(players).where(eq(players.id, row.id)).get()!) };
   }
 
-  /** Reclaim a profile by employee ID; rotates the token so the old device is logged out. */
-  recover(employeeId: unknown): AuthResult {
-    const emp = normalizeEmployeeId(employeeId);
-    const p = this.db.select().from(players).where(eq(players.employeeId, emp)).get();
-    if (!p) return fail('NOT_FOUND', 'No player with that employee ID');
+  /** Reclaim a profile with its player code; rotates the token so the old device is logged out. */
+  recover(code: unknown): AuthResult {
+    const recoveryCode = normalizeRecoveryCode(code);
+    const p = this.db.select().from(players).where(eq(players.recoveryCode, recoveryCode)).get();
+    if (!p) return fail('NOT_FOUND', 'No player with that code — check it against your screenshot');
     const token = randomBytes(32).toString('base64url');
     this.db.update(players).set({ authToken: token }).where(eq(players.id, p.id)).run();
     return { token, player: toMe({ ...p, authToken: token }) };
+  }
+
+  /** Read-only lookup for spectators (join preview, laptop display). */
+  sessionIdByCode(joinCode: unknown): string {
+    const code = typeof joinCode === 'string' ? joinCode.trim().toUpperCase() : '';
+    const s = this.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.joinCode, code)).get();
+    if (!s) return fail('NOT_FOUND', 'No session with that code');
+    return s.id;
   }
 
   playerByToken(token: unknown): Me {
@@ -137,7 +162,7 @@ export class Service {
     return this.db.transaction((tx) => {
       let joinCode: string;
       do {
-        joinCode = Array.from(randomBytes(6), (b) => JOIN_CODE_ALPHABET[b % JOIN_CODE_ALPHABET.length]).join('');
+        joinCode = Array.from(randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
       } while (tx.select().from(sessions).where(eq(sessions.joinCode, joinCode)).get());
 
       const sessionId = randomUUID();

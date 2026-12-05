@@ -1,0 +1,119 @@
+import { useState } from 'preact/hooks';
+import { QrCode, useJoinUrl, useSpectate } from './invite';
+import { Button, inputClass } from './ui';
+
+/**
+ * Laptop / TV display at /display?code=XXXXXX: a big join QR beside live courts and the queue.
+ * Read-only — it watches the session without being a player.
+ */
+export function DisplayScreen({ code, onCode }: { code: string | null; onCode: (code: string) => void }) {
+  if (!code) return <PickCode onCode={onCode} />;
+  return <Board code={code} onCode={onCode} />;
+}
+
+function PickCode({ onCode, error }: { onCode: (code: string) => void; error?: string }) {
+  const [code, setCode] = useState('');
+  return (
+    <main class="flex min-h-dvh items-center justify-center p-6">
+      <form
+        class="w-full max-w-sm space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (code.trim()) {
+            history.replaceState(null, '', `/display?code=${code.trim().toUpperCase()}`);
+            onCode(code.trim().toUpperCase());
+          }
+        }}
+      >
+        <h1 class="text-2xl font-black">Session display</h1>
+        {error && <p class="text-red-300">{error}</p>}
+        <input class={`${inputClass} text-center font-mono text-2xl tracking-[0.3em] uppercase`} placeholder="CODE" value={code} onInput={(e) => setCode(e.currentTarget.value)} maxLength={6} autoFocus />
+        <Button type="submit" class="w-full">Show</Button>
+      </form>
+    </main>
+  );
+}
+
+function Board({ code, onCode }: { code: string; onCode: (code: string) => void }) {
+  const { snap, error } = useSpectate(code);
+  const url = useJoinUrl(code);
+  if (error) return <PickCode onCode={onCode} error={error} />;
+  if (!snap) return <main class="flex min-h-dvh items-center justify-center text-2xl text-neutral-400">Connecting…</main>;
+
+  const names = new Map(snap.roster.map((r) => [r.playerId, r.name]));
+  const nameOf = (id: string) => names.get(id) ?? '?';
+  const byId = new Map(snap.roster.map((r) => [r.playerId, r]));
+  const ended = snap.session.status === 'COMPLETED';
+  const s = snap.suggestion;
+  const upNext = new Set(s ? [...s.teamA, ...s.teamB, s.umpireId] : []);
+
+  return (
+    <main class="grid min-h-dvh grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(280px,1fr)_2fr]">
+      <aside class="flex flex-col items-center justify-center gap-4 rounded-3xl bg-neutral-900 p-6 text-center">
+        <h1 class="text-3xl font-black">{snap.session.name}</h1>
+        {ended ? (
+          <p class="text-xl text-neutral-400">This session has ended. Thanks for playing!</p>
+        ) : (
+          <>
+            <QrCode url={url} class="w-full max-w-xs" />
+            <p class="text-xl font-semibold">Scan with your phone camera to join</p>
+            <p class="font-mono text-5xl font-black tracking-[0.25em] text-lime-400">{snap.session.joinCode}</p>
+            <p class="break-all text-neutral-500">{url}</p>
+            <p class="text-sm text-neutral-500">Connect to the venue Wi-Fi first.</p>
+          </>
+        )}
+      </aside>
+
+      <section class="space-y-6">
+        <div class="grid gap-4 sm:grid-cols-2">
+          {snap.courts.map((c) => (
+            <div key={c.id} class="rounded-3xl bg-neutral-900 p-5">
+              <p class="mb-2 text-sm font-semibold uppercase tracking-wider text-neutral-400">Court {c.courtNumber}</p>
+              {c.match ? (
+                <div class="space-y-2">
+                  {(['A', 'B'] as const).map((t) => (
+                    <div key={t} class="flex items-center justify-between gap-3">
+                      <span class="truncate text-xl font-semibold">{(t === 'A' ? c.match!.teamA : c.match!.teamB).map(nameOf).join(' & ')}</span>
+                      <span class="font-mono text-5xl font-black">{t === 'A' ? c.match!.teamAScore : c.match!.teamBScore}</span>
+                    </div>
+                  ))}
+                  <p class="text-sm text-neutral-500">Umpire: {nameOf(c.match.umpireId)}</p>
+                </div>
+              ) : (
+                <p class="py-6 text-center text-2xl text-neutral-500">Open</p>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div class="rounded-3xl bg-neutral-900 p-5">
+          <div class="mb-3 flex items-baseline justify-between">
+            <h2 class="text-xl font-bold">Queue</h2>
+            <span class="text-neutral-400">
+              {snap.roster.length} here · {snap.queue.length} ready
+            </span>
+          </div>
+          {!ended && snap.waitingFor > 0 && (
+            <p class="mb-3 text-lg text-amber-300">
+              Waiting for {snap.waitingFor} more ready player{snap.waitingFor === 1 ? '' : 's'}
+            </p>
+          )}
+          {snap.queue.length === 0 ? (
+            <p class="text-neutral-500">Nobody is ready yet.</p>
+          ) : (
+            <ol class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+              {snap.queue.map((id, i) => (
+                <li key={id} class={`flex items-center gap-3 rounded-xl px-3 py-1.5 text-lg ${upNext.has(id) ? 'bg-lime-400/10' : ''}`}>
+                  <span class="w-6 text-right font-mono text-neutral-500">{i + 1}</span>
+                  <span class="flex-1 truncate">{nameOf(id)}</span>
+                  {upNext.has(id) && <span class="text-sm font-semibold text-lime-400">{id === s?.umpireId ? 'umpire next' : 'up next'}</span>}
+                  <span class="text-sm text-neutral-500">{byId.get(id)?.gamesPlayed} played</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

@@ -5,7 +5,8 @@ export type PlayerStatus = 'RESTING' | 'READY' | 'PLAYING' | 'UMPIRING';
 export interface Me {
   id: string;
   name: string;
-  employeeId: string;
+  /** Shown to the player so they can reclaim their profile on another device. */
+  recoveryCode: string;
   totalWins: number;
   totalLosses: number;
   totalGamesPlayed: number;

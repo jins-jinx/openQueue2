@@ -3,6 +3,7 @@ import type { Ack, ClientToServerEvents, ServerToClientEvents } from '../../shar
 
 const TOKEN_KEY = 'oq.token';
 const CODE_KEY = 'oq.joinCode';
+const UNSAVED_KEY = 'oq.codeUnsaved';
 
 export const store = {
   get token() {
@@ -16,6 +17,13 @@ export const store = {
   },
   set joinCode(v: string | null) {
     v ? localStorage.setItem(CODE_KEY, v) : localStorage.removeItem(CODE_KEY);
+  },
+  /** True until a new player confirms they saved their player code. */
+  get codeUnsaved() {
+    return localStorage.getItem(UNSAVED_KEY) === '1';
+  },
+  set codeUnsaved(v: boolean) {
+    v ? localStorage.setItem(UNSAVED_KEY, '1') : localStorage.removeItem(UNSAVED_KEY);
   },
 };
 

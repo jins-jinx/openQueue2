@@ -15,9 +15,14 @@ export function openDb(file: string): DB {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('busy_timeout = 5000');
   const db = drizzle(sqlite, { schema });
+  // Migrations that rebuild a table (SQLite can't alter columns in place) must run with foreign
+  // keys off: the PRAGMA inside a migration is ignored because migrations run in a transaction.
+  sqlite.pragma('foreign_keys = OFF');
   migrate(db, { migrationsFolder: MIGRATIONS });
+  const broken = sqlite.pragma('foreign_key_check') as unknown[];
+  if (broken.length) throw new Error(`Database has ${broken.length} broken foreign key reference(s) after migrating`);
+  sqlite.pragma('foreign_keys = ON');
   return db;
 }
