@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { endPhase, fmtTime, leftText, useServerNow } from './endtime';
 import { QrCode, useJoinUrl, useSpectate } from './invite';
-import { Button, inputClass } from './ui';
+import { api } from './api';
+import { Button, ErrorText, inputClass } from './ui';
 
 /**
  * Laptop / TV display at /display?code=XXXXXX: a big join QR beside live courts and the queue.
@@ -88,6 +89,7 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
                 <b>Always Use Secure Connections</b> in that app’s settings.
               </p>
             </div>
+            <EndNow joinCode={snap.session.joinCode} liveMatches={snap.courts.filter((c) => c.match).length} />
           </>
         )}
       </aside>
@@ -143,5 +145,77 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
         </div>
       </section>
     </main>
+  );
+}
+
+/** Force-terminate from the laptop. The display isn't signed in, so it asks for the QM PIN. */
+function EndNow({ joinCode, liveMatches }: { joinCode: string; liveMatches: number }) {
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const close = () => {
+    setOpen(false);
+    setPin('');
+    setError(null);
+  };
+
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} class="mt-2 text-sm text-neutral-500 underline underline-offset-4 hover:text-red-300">
+        End session now
+      </button>
+    );
+
+  return (
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/90 p-6">
+      <form
+        class="w-full max-w-sm space-y-4 rounded-3xl bg-neutral-900 p-6 text-left"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            await api(`/sessions/${joinCode}/terminate`, { pin });
+            close(); // the live state flips to "ended" by itself
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 class="text-2xl font-black">End session now?</h2>
+        <p class="text-neutral-300">
+          This ends the session for everyone immediately.
+          {liveMatches > 0 && (
+            <>
+              {' '}
+              <b class="text-amber-300">
+                {liveMatches} match{liveMatches === 1 ? '' : 'es'} in progress will be cancelled
+              </b>{' '}
+              (counted as played, no win or loss).
+            </>
+          )}
+        </p>
+        <input
+          class={`${inputClass} text-center font-mono text-2xl tracking-[0.3em]`}
+          type="password"
+          inputMode="numeric"
+          placeholder="QM PIN"
+          autoComplete="off"
+          value={pin}
+          onInput={(e) => setPin(e.currentTarget.value)}
+          autoFocus
+          required
+        />
+        <ErrorText error={error} />
+        <div class="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={close}>Keep playing</Button>
+          <Button type="submit" variant="danger" disabled={busy || !pin}>End session</Button>
+        </div>
+      </form>
+    </div>
   );
 }

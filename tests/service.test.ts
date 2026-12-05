@@ -374,6 +374,36 @@ describe('end time and auto-expiry', () => {
   });
 });
 
+describe('force terminate (laptop display)', () => {
+  it('needs the QM PIN, cancels running matches (counted as played) and ends the session', () => {
+    setup(['a', 'b', 'c', 'd', 'e']);
+    readyAll(['a', 'b', 'c', 'd', 'e']);
+    const { s } = startSuggested();
+    expect(() => svc.forceTerminate(sid, '9999')).toThrow(/Wrong/);
+    expect(svc.forceTerminate(sid, ' 1234 ')).toEqual({ cancelledMatches: 1 });
+
+    const snap = svc.snapshot(sid);
+    expect(snap.session.status).toBe('COMPLETED');
+    expect(snap.courts[0].status).toBe('AVAILABLE');
+    expect(snap.roster.every((r) => r.status === 'RESTING')).toBe(true);
+    const p = svc.me(s.teamA[0]);
+    expect([p.totalWins, p.totalLosses, p.totalGamesPlayed]).toEqual([0, 0, 1]);
+    expect(svc.sessionMatches(sid)[0].status).toBe('CANCELLED');
+    expect(() => svc.forceTerminate(sid, '1234')).toThrow(/ended/);
+  });
+
+  it('locks PIN entry for a minute after 5 wrong tries (display and phone share the limit)', () => {
+    setup(['a']);
+    for (let i = 0; i < 4; i++) expect(() => svc.forceTerminate(sid, '0000')).toThrow(/Wrong/);
+    expect(() => svc.unlockQm(sid, ids.a, '0000')).toThrow(/Wrong/); // 5th
+    expect(() => svc.forceTerminate(sid, '1234')).toThrow(/Too many/); // even the right PIN
+    expect(() => svc.unlockQm(sid, ids.a, '1234')).toThrow(/Too many/);
+    advance(61_000);
+    svc.unlockQm(sid, ids.a, '1234');
+    expect(svc.snapshot(sid).roster.find((r) => r.playerId === ids.a)!.isQm).toBe(true);
+  });
+});
+
 describe('session admin', () => {
   beforeEach(() => setup(['a', 'b', 'c', 'd', 'e']));
 

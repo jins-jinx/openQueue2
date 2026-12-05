@@ -65,6 +65,14 @@ app.get('/api/matches/:id', (req, res) => {
   res.json(service.matchDetail(req.params.id));
 });
 
+// Laptop display's "End session now": no sign-in there, so it's authorised by the QM PIN.
+app.post('/api/sessions/:code/terminate', (req, res) => {
+  const sessionId = service.sessionIdByCode(req.params.code);
+  const result = service.forceTerminate(sessionId, req.body?.pin);
+  broadcast(sessionId);
+  res.json(result);
+});
+
 app.post('/api/sessions', (req, res) => {
   const me = service.playerByToken(bearer(req));
   res.json(service.createSession(me.id, req.body ?? {}));

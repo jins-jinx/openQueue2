@@ -247,9 +247,11 @@ The client app uses **One-Screen Role Morphing** — players never navigate menu
 
 **Umpire Full Screen:** The umpire controller has a full-screen button where the browser supports it (Android, desktop, iPad). iPhone Safari does not allow full screen for web pages; there the app is launched from the home screen (**Share → Add to Home Screen**; the page ships a web app manifest and Apple meta tags), which opens without browser bars. The controller also requests a screen wake lock, which browsers only grant on HTTPS/localhost.
 
-**Vibration:** `navigator.vibrate` buzzes the phone on assignment on Android, while the page is open. iOS does not support web vibration in any browser, and no browser can alert a page whose screen is off without HTTPS push notifications (roadmap).
+**Vibration & Sound:** On assignment (playing or umpiring), `navigator.vibrate` buzzes the phone on Android, and a short synthesised chime plays on all phones (Web Audio; unlocked by the player's first tap; on iOS 17+ it plays even with the silent switch on). Players can mute the chime with the 🔔 toggle in the header (saved per phone). iOS does not support web vibration in any browser, and neither alert can reach a page whose screen is off without HTTPS push notifications (roadmap).
 
-**Laptop Display (`/display?code=XXXXXX`):** A read-only page for the host laptop or a court-side screen: a large join QR and code beside live court scoreboards and the queue (who is up next). It watches the session as a spectator and does not join the roster.
+**Laptop Display (`/display?code=XXXXXX`):** A page for the host laptop or a court-side screen: a large join QR and code beside live court scoreboards and the queue (who is up next). It watches the session as a spectator and does not join the roster. Its one action is **End session now** (force terminate): since the display isn't signed in, it requires the QM PIN. It ends the session immediately; matches in progress are cancelled (counted as played, no win/loss).
+
+**QM PIN attempts:** 5 wrong PINs in a row (from phones or the display) lock PIN entry for that session for 1 minute.
 
 ## 8. Future Roadmap (Post-MVP)
 

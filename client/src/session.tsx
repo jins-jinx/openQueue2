@@ -4,6 +4,7 @@ import { call, connectSocket, store, type QSocket } from './api';
 import { BecomeQm, QmPanel } from './qm';
 import { Button, Card, useAction, useToast } from './ui';
 import { EndTimeBanner, endPhase, fmtTime, useServerNow } from './endtime';
+import { playUpChime, setSoundEnabled, soundEnabled } from './sound';
 import { MyHistorySheet, SessionHistory } from './history';
 import { UmpireController } from './umpire';
 
@@ -62,6 +63,7 @@ export function SessionScreen(props: {
     if (!prev || prev === status) return;
     if (status === 'PLAYING' || status === 'UMPIRING') {
       navigator.vibrate?.([300, 120, 300, 120, 300]);
+      playUpChime();
       if (status === 'PLAYING') setAlert(true);
     }
     if ((prev === 'PLAYING' || prev === 'UMPIRING') && status === 'RESTING') {
@@ -126,6 +128,7 @@ export function SessionScreen(props: {
           </p>
         </div>
         <div class="flex shrink-0 gap-3">
+          <SoundToggle />
           <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => setShowCode(true)}>My code</Button>
           <Button variant="ghost" class="px-0 py-1 text-sm" onClick={leave}>Leave</Button>
         </div>
@@ -174,6 +177,26 @@ export function SessionScreen(props: {
       {alert && myCourt?.match && <MatchAlert ctx={ctx} court={myCourt} match={myCourt.match} onClose={() => setAlert(false)} />}
       {toast}
     </main>
+  );
+}
+
+/** 🔔 on/off for the "you're up" chime; turning it on plays it once as a test. */
+function SoundToggle() {
+  const [on, setOn] = useState(soundEnabled());
+  return (
+    <button
+      type="button"
+      class={`py-1 text-sm ${on ? 'text-neutral-300' : 'text-neutral-600 line-through'}`}
+      aria-label={on ? 'Turn sound alert off' : 'Turn sound alert on'}
+      title={on ? 'Sound alert on' : 'Sound alert off'}
+      onClick={() => {
+        setSoundEnabled(!on);
+        setOn(!on);
+        if (!on) playUpChime(true);
+      }}
+    >
+      🔔
+    </button>
   );
 }
 

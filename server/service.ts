@@ -238,7 +238,7 @@ export class Service {
   unlockQm(sessionId: string, playerId: string, pin: unknown): void {
     const s = this.activeSession(sessionId);
     const sp = this.requireMember(sessionId, playerId);
-    if (typeof pin !== 'string' || !verifyPin(pin.trim(), s.qmPinHash)) fail('FORBIDDEN', 'Wrong QM PIN');
+    this.checkPin(s, pin);
     this.db.update(sessionPlayers).set({ isQm: 1 }).where(eq(sessionPlayers.id, sp.id)).run();
   }
 
@@ -495,22 +495,63 @@ export class Service {
   cancelMatch(sessionId: string, qmId: string, matchId: string): void {
     this.activeSession(sessionId);
     this.requireQm(sessionId, qmId);
-    this.db.transaction((tx) => {
-      const m = this.requireLiveMatch(tx, sessionId, matchId);
-      tx.update(matches).set({ status: 'CANCELLED', endedAt: this.now() }).where(eq(matches.id, m.id)).run();
-      const lineupIds = tx
-        .select({ playerId: matchPlayers.playerId })
-        .from(matchPlayers)
-        .where(eq(matchPlayers.matchId, m.id))
-        .all()
-        .map((r) => r.playerId);
-      tx.update(players)
-        .set({ totalGamesPlayed: sql`${players.totalGamesPlayed} + 1` })
-        .where(inArray(players.id, lineupIds))
-        .run();
-      this.releaseParticipants(tx, sessionId, m, lineupIds);
-    });
+    this.db.transaction((tx) => this.cancelLive(tx, sessionId, this.requireLiveMatch(tx, sessionId, matchId)));
     this.completeIfExpired(sessionId);
+  }
+
+  /**
+   * Force-terminate from the laptop display (not signed in, so it takes the QM PIN). Ends the
+   * session now: running matches are cancelled (counted as played, no win/loss) and it completes.
+   */
+  forceTerminate(sessionId: string, pin: unknown): { cancelledMatches: number } {
+    this.checkPin(this.activeSession(sessionId), pin);
+    return this.db.transaction((tx) => {
+      const live = tx
+        .select()
+        .from(matches)
+        .where(and(eq(matches.sessionId, sessionId), eq(matches.status, 'IN_PROGRESS')))
+        .all();
+      for (const m of live) this.cancelLive(tx, sessionId, m);
+      tx.update(sessions).set({ status: 'COMPLETED' }).where(eq(sessions.id, sessionId)).run();
+      return { cancelledMatches: live.length };
+    });
+  }
+
+  /** Cancel one running match: counts as played, no win/loss, streak unchanged; everyone rests. */
+  private cancelLive(tx: Pick<DB, 'select' | 'update'>, sessionId: string, m: typeof matches.$inferSelect) {
+    tx.update(matches).set({ status: 'CANCELLED', endedAt: this.now() }).where(eq(matches.id, m.id)).run();
+    const lineupIds = tx
+      .select({ playerId: matchPlayers.playerId })
+      .from(matchPlayers)
+      .where(eq(matchPlayers.matchId, m.id))
+      .all()
+      .map((r) => r.playerId);
+    tx.update(players)
+      .set({ totalGamesPlayed: sql`${players.totalGamesPlayed} + 1` })
+      .where(inArray(players.id, lineupIds))
+      .run();
+    this.releaseParticipants(tx, sessionId, m, lineupIds);
+  }
+
+  /** Failed QM PIN attempts per session: 5 wrong in a row locks PIN entry for a minute. */
+  private pinFailures = new Map<string, { count: number; lockedUntil: number }>();
+
+  private checkPin(s: typeof sessions.$inferSelect, pin: unknown) {
+    const now = Date.parse(this.now());
+    const f = this.pinFailures.get(s.id) ?? { count: 0, lockedUntil: 0 };
+    if (f.lockedUntil > now)
+      fail('FORBIDDEN', `Too many wrong PINs — try again in ${Math.ceil((f.lockedUntil - now) / 1000)} s`);
+    if (typeof pin === 'string' && verifyPin(pin.trim(), s.qmPinHash)) {
+      this.pinFailures.delete(s.id);
+      return;
+    }
+    f.count += 1;
+    if (f.count >= 5) {
+      f.count = 0;
+      f.lockedUntil = now + 60_000;
+    }
+    this.pinFailures.set(s.id, f);
+    fail('FORBIDDEN', 'Wrong QM PIN');
   }
 
   // ───────────── Snapshot ─────────────
