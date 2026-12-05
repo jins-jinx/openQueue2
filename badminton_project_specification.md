@@ -19,6 +19,7 @@ Badminton venues typically have thick concrete walls and poor cellular reception
   * **Primary:** Router DNS redirection (e.g., `http://badminton.lan` → host laptop IP) so players never have to type raw IP addresses.
   * **Secondary:** mDNS (`http://badminton.local`). Note: `.local` resolution is unreliable on many Android browsers, so it must not be the only access path.
   * **Session QR Code:** Encodes the direct session URL (`/?code=XXXXXX`). Players scan it with their normal phone camera. It is shown full-screen from the QM's phone (**Show join QR**) and on the laptop display page (§7). Phones must already be on the venue Wi-Fi.
+  * **Plain HTTP (decision):** The MVP is served over `http://` with no certificate. Browsers with an HTTPS-only setting enabled (Firefox/Brave HTTPS-Only Mode, Chrome "Always Use Secure Connections", iOS Lockdown Mode) refuse to open it. The laptop display (§7) tells those players how to get in: use another browser or turn the setting off. HTTPS on a real domain (Let's Encrypt certificate plus a router DNS entry) is deferred to the roadmap (§8).
   * **QR never points at `localhost`:** when the page showing the QR is opened on the host laptop itself, the QR uses the laptop's LAN address (or `PUBLIC_URL`, e.g. `http://badminton.lan`, if set).
 * **Fully Offline:** No CDN dependencies (fonts, CSS, JS). The frontend is bundled locally with **Vite** and served as static files by the Node server.
 * **Future Online Migration Path:**
@@ -224,4 +225,5 @@ The client app uses **One-Screen Role Morphing** — players never navigate menu
 
 * Cloud migration (SQLite → PostgreSQL) for persistent cross-session leaderboards, win/loss ratios, and ELO skill balancing.
 * Automated court fee splitting & payment status tracker per session.
+* HTTPS on a real domain so browsers with HTTPS-only settings can join without changes.
 * Richer "Jumbotron" view (the MVP has a basic laptop display, §7).

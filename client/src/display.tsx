@@ -60,6 +60,14 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
             <p class="font-mono text-5xl font-black tracking-[0.25em] text-lime-400">{snap.session.joinCode}</p>
             <p class="break-all text-neutral-500">{url}</p>
             <p class="text-sm text-neutral-500">Connect to the venue Wi-Fi first.</p>
+            <div class="w-full max-w-sm rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-left">
+              <p class="font-semibold text-amber-300">Page won’t open? (“HTTPS-Only” / “not secure”)</p>
+              <p class="mt-1 text-sm text-neutral-300">
+                Your browser is blocking this local Wi-Fi page. Open the link in another browser, or in your browser’s
+                settings turn off <b>HTTPS-Only Mode</b> / <b>Always Use Secure Connections</b>. On iPhone, also check
+                Settings → Privacy &amp; Security → <b>Lockdown Mode</b>.
+              </p>
+            </div>
           </>
         )}
       </aside>
