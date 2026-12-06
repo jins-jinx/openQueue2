@@ -20,6 +20,30 @@ The server prints its LAN address(es). Players open that address on the venue Wi
 
 Open `http://localhost:3000/display` on the host laptop for a big-screen view: join QR plus live courts and queue.
 
+### Let phones reach the laptop
+
+Players connect from their phones, so the laptop has to be reachable on the local network. Two things decide whether that works: the **firewall** and the **network**.
+
+**1. Open the firewall for the server port** (one-time, per laptop). Without this the laptop can open `http://localhost:3000` itself, but every phone will "time out" — because the laptop reaching itself uses loopback, which skips the firewall, while phones don't.
+
+- **Windows** — run PowerShell *as Administrator*:
+  ```powershell
+  New-NetFirewallRule -DisplayName "openQueue" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3000 -Profile Any
+  ```
+  (`-Profile Any` matters: a hotspot or venue Wi-Fi is often classed "Public", and a rule for only "Private" won't apply.)
+- **macOS** — the first time you `npm start`, click **Allow** when asked whether `node` may accept incoming connections (or System Settings → Network → Firewall → Options).
+- **Linux (ufw)** — `sudo ufw allow 3000/tcp`.
+
+**2. Put the laptop and all phones on the _same_ network.**
+
+| Setup | Works? | Notes |
+| --- | --- | --- |
+| **Wi-Fi router, no internet needed** | ✅ Best | Plug in any spare router (or a cheap travel router), connect everyone to it, run the server. Routers never block device-to-device traffic — this is the intended venue setup. |
+| **Laptop Mobile Hotspot** (Windows → Settings → Network & internet → Mobile hotspot) | ✅ | Phones join the *laptop*; they reach it at `http://192.168.137.1:3000`. Windows needs *some* source connection to switch the hotspot on, but local access usually keeps working even after that source drops — so you can turn the source off during play. |
+| **A phone's hotspot** | ⚠️ Usually not | Most phone hotspots isolate the connected devices from each other, so only the phone *hosting* the hotspot can reach the laptop; the other phones time out. There's no laptop-side fix — use a router. |
+
+**3. Find the laptop's address.** `npm start` prints it, or run `ipconfig` (Windows) / `ifconfig` / `ip addr` (macOS/Linux) and take the IPv4 on the network everyone joined (ignore `169.254.x` — those are dead adapters). Players open `http://<that-address>:3000`, or just scan the QR in the Queue Master panel / on the display.
+
 ### Development
 
 ```sh
