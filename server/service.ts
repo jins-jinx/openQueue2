@@ -145,6 +145,13 @@ export class Service {
     return toMe(this.db.select().from(players).where(eq(players.id, playerId)).get()!);
   }
 
+  /** Change the signed-in player's display name. */
+  rename(playerId: string, name: unknown): Me {
+    const n = cleanText(name, 'Name');
+    this.db.update(players).set({ name: n }).where(eq(players.id, playerId)).run();
+    return this.me(playerId);
+  }
+
   // ───────────── Sessions ─────────────
 
   createSession(

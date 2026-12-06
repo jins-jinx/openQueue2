@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CourtView, LiveMatch, Me, PlayerStatus, RosterEntry, SessionSnapshot } from '../../shared/types';
 import { call, connectSocket, store, type QSocket } from './api';
-import { BecomeQm, QmPanel } from './qm';
+import { PendingMatch, QmPanel } from './qm';
+import { AppMenu } from './menu';
 import { Button, Card, SoundToggle, useAction, useToast } from './ui';
 import { EndTimeBanner, endPhase, fmtTime, useServerNow } from './endtime';
 import { playGameOver, playJoin, playPending, playReady, playUpChime } from './sound';
@@ -99,7 +100,6 @@ export function SessionScreen(props: {
   };
 
   const now = useServerNow(snap);
-  const [showCode, setShowCode] = useState(false);
   const [codeUnsaved, setCodeUnsaved] = useState(store.codeUnsaved);
 
   const names = useMemo(() => new Map(snap?.roster.map((r) => [r.playerId, r.name])), [snap]);
@@ -134,19 +134,20 @@ export function SessionScreen(props: {
 
   return (
     <main class="mx-auto max-w-md space-y-4 p-4 pb-16">
-      <header class="flex items-start justify-between gap-2">
-        <div>
-          <h1 class="text-xl font-black leading-tight">{snap.session.name}</h1>
+      <header class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 class="truncate text-xl font-black leading-tight">
+            {snap.session.name}
+            {mine.isQm && <span class="ml-2 rounded bg-lime-400 px-1.5 py-0.5 align-middle text-xs font-bold text-neutral-950">QM</span>}
+          </h1>
           <p class="text-sm text-neutral-400">
             Code <span class="font-mono text-neutral-200">{snap.session.joinCode}</span>
-            {snap.session.endsAt && snap.session.status === 'ACTIVE' && <> · ends {fmtTime(snap.session.endsAt)}</>} · {props.me.name}
-            {mine.isQm && <span class="ml-2 rounded bg-lime-400 px-1.5 py-0.5 text-xs font-bold text-neutral-950">QM</span>}
+            {snap.session.endsAt && snap.session.status === 'ACTIVE' && <> · ends {fmtTime(snap.session.endsAt)}</>}
           </p>
         </div>
-        <div class="flex shrink-0 gap-3">
+        <div class="flex shrink-0 items-center gap-1">
           <SoundToggle />
-          <Button variant="ghost" class="px-0 py-1 text-sm" onClick={() => setShowCode(true)}>My code</Button>
-          <Button variant="ghost" class="px-0 py-1 text-sm" onClick={leave}>Leave</Button>
+          <AppMenu ctx={ctx} mine={mine} refreshMe={props.refreshMe} onLeave={leave} onSignOut={props.onSignOut} />
         </div>
       </header>
 
@@ -176,20 +177,13 @@ export function SessionScreen(props: {
         <Card class="bg-neutral-800 text-center">This session has ended. Thanks for playing!</Card>
       )}
 
+      {mine.isQm && snap.session.status === 'ACTIVE' && <PendingMatch ctx={ctx} />}
       <MyCard ctx={ctx} mine={mine} court={myCourt} />
-      {mine.isQm ? <QmPanel ctx={ctx} /> : snap.session.status === 'ACTIVE' && <BecomeQm ctx={ctx} />}
+      {mine.isQm && <QmPanel ctx={ctx} />}
       <Courts ctx={ctx} />
       <SessionHistory ctx={ctx} />
       <Roster ctx={ctx} />
 
-      {showCode && (
-        <button type="button" onClick={() => setShowCode(false)} class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-neutral-950/95 p-8 text-center">
-          <p class="text-neutral-400">{props.me.name}, your player code is</p>
-          <p class="font-mono text-5xl font-black tracking-widest text-amber-300">{props.me.recoveryCode}</p>
-          <p class="max-w-xs text-sm text-neutral-400">Use it with “Played before?” to get your profile back on any phone.</p>
-          <p class="text-sm text-neutral-600">Tap anywhere to close</p>
-        </button>
-      )}
       {alert && myCourt?.match && <MatchAlert ctx={ctx} court={myCourt} match={myCourt.match} onClose={() => setAlert(false)} />}
       {toast}
     </main>
@@ -249,23 +243,7 @@ function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: Cou
     );
   }
 
-  if (mine.status === 'READY') {
-    return (
-      <Card class="space-y-4">
-        <button
-          type="button"
-          disabled={busy || ended}
-          onClick={() => setReady(false)}
-          class="w-full rounded-2xl border-4 border-lime-400 py-8 text-2xl font-black text-lime-400 active:bg-lime-400/10"
-        >
-          READY
-          <span class="block text-sm font-medium text-neutral-400">Tap to cancel / rest</span>
-        </button>
-        <p class="text-center text-lg">{queueMessage(ctx, me.id)}</p>
-        {stats}
-      </Card>
-    );
-  }
+  if (mine.status === 'READY') return <SearchingPanel ctx={ctx} mine={mine} disabled={busy || ended} onCancel={() => setReady(false)} />;
 
   return (
     <Card class="space-y-4">
@@ -283,6 +261,39 @@ function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: Cou
         I AM READY TO PLAY
       </button>
       {stats}
+    </Card>
+  );
+}
+
+/** Elapsed whole seconds since the player went READY, on the server's clock, ticking locally. */
+function useQueueTimer(serverNow: number, readySince: string | null): number {
+  const [localNow, setLocalNow] = useState(Date.now());
+  const offset = useRef(serverNow - Date.now()); // server clock minus this phone's clock
+  useEffect(() => {
+    const t = setInterval(() => setLocalNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  if (!readySince) return 0;
+  return Math.max(0, Math.floor((localNow + offset.current - Date.parse(readySince)) / 1000));
+}
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+/** "Finding a match" takeover with a live wait timer; live courts stay visible below it. */
+function SearchingPanel({ ctx, mine, disabled, onCancel }: { ctx: Ctx; mine: RosterEntry; disabled: boolean; onCancel: () => void }) {
+  const elapsed = useQueueTimer(ctx.now, mine.readySince);
+  const inMatch = !!ctx.snap.suggestion && [...ctx.snap.suggestion.teamA, ...ctx.snap.suggestion.teamB, ctx.snap.suggestion.umpireId].includes(ctx.me.id);
+  return (
+    <Card class="relative overflow-hidden border-2 border-lime-400/40 bg-gradient-to-b from-lime-400/10 to-transparent">
+      <div class="flex flex-col items-center gap-4 py-6">
+        <span class={`size-14 rounded-full border-4 border-neutral-700 ${inMatch ? 'border-t-lime-400' : 'border-t-lime-400 animate-spin'}`} />
+        <p class="text-xs font-bold uppercase tracking-[0.3em] text-lime-400">{inMatch ? 'Match found' : 'Searching for a match'}</p>
+        <p class="font-mono text-6xl font-black tabular-nums leading-none">{mmss(elapsed)}</p>
+        <p class="px-2 text-center text-neutral-300">{queueMessage(ctx, ctx.me.id)}</p>
+      </div>
+      <Button variant="secondary" class="w-full" disabled={disabled} onClick={onCancel}>
+        Cancel — rest instead
+      </Button>
     </Card>
   );
 }

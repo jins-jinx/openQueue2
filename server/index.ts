@@ -201,6 +201,7 @@ io.on('connection', (socket: S) => {
     }, { broadcast: false }),
   );
   socket.on('player:ready', handler(socket, (sid, ready: boolean) => service.setReady(sid, me, ready)));
+  socket.on('profile:rename', handler(socket, (_sid, name: string) => service.rename(me, name)));
   socket.on('qm:unlock', handler(socket, (sid, pin: string) => service.unlockQm(sid, me, pin)));
   socket.on('qm:approve', handler(socket, (sid, lineup) => service.approve(sid, me, lineup)));
   socket.on('qm:cancelMatch', handler(socket, (sid, matchId: string) => service.cancelMatch(sid, me, matchId)));

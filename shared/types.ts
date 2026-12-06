@@ -116,6 +116,7 @@ export type Ack<T = void> = { ok: true; data?: T } | { ok: false; error: string 
 export interface ClientToServerEvents {
   'session:join': (joinCode: string, ack: (r: Ack<SessionSnapshot>) => void) => void;
   'player:ready': (ready: boolean, ack: (r: Ack) => void) => void;
+  'profile:rename': (name: string, ack: (r: Ack<Me>) => void) => void;
   'session:leave': (ack: (r: Ack) => void) => void;
   'qm:unlock': (pin: string, ack: (r: Ack) => void) => void;
   'qm:approve': (lineup: Suggestion, ack: (r: Ack) => void) => void;

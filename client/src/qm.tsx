@@ -7,32 +7,7 @@ import { FullscreenQr } from './invite';
 import type { Ctx } from './session';
 import { Button, Card, Field, inputClass, useAction } from './ui';
 
-export function BecomeQm({ ctx }: { ctx: Ctx }) {
-  const [open, setOpen] = useState(false);
-  const [pin, setPin] = useState('');
-  const [run, busy] = useAction(ctx.showError);
-  if (!open)
-    return (
-      <Button variant="ghost" class="w-full text-sm" onClick={() => setOpen(true)}>
-        I’m a Queue Master
-      </Button>
-    );
-  return (
-    <Card>
-      <form
-        class="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(() => call(ctx.socket.timeout(8000).emitWithAck('qm:unlock', pin)));
-        }}
-      >
-        <input class={inputClass} placeholder="QM PIN" value={pin} onInput={(e) => setPin(e.currentTarget.value)} inputMode="numeric" autoFocus />
-        <Button type="submit" disabled={busy || !pin}>Unlock</Button>
-      </form>
-    </Card>
-  );
-}
-
+/** The QM controls below the pending-approval card: QR, live-match cancel, courts and settings. */
 export function QmPanel({ ctx }: { ctx: Ctx }) {
   const { session } = ctx.snap;
   const active = session.status === 'ACTIVE';
@@ -53,14 +28,14 @@ export function QmPanel({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       {qr && <FullscreenQr joinCode={session.joinCode} sessionName={session.name} onClose={() => setQr(false)} />}
-      {active && <NextMatch ctx={ctx} />}
       {active && <LiveMatches ctx={ctx} />}
       <Admin ctx={ctx} />
     </section>
   );
 }
 
-function NextMatch({ ctx }: { ctx: Ctx }) {
+/** The suggested next match awaiting approval. Rendered at the top of a QM's screen. */
+export function PendingMatch({ ctx }: { ctx: Ctx }) {
   const { snap } = ctx;
   const s = snap.suggestion;
   const [draft, setDraft] = useState<Suggestion | null>(s);
@@ -105,8 +80,10 @@ function NextMatch({ ctx }: { ctx: Ctx }) {
   );
 
   return (
-    <Card class="space-y-3 border-2 border-lime-400/40">
-      <p class="font-semibold">Next match · Court {ctx.courtOf(draft.courtId)?.courtNumber}</p>
+    <Card class="space-y-3 border-2 border-lime-400">
+      <p class="text-sm font-bold uppercase tracking-wider text-lime-400">
+        Pending approval · Court {ctx.courtOf(draft.courtId)?.courtNumber}
+      </p>
       <div class="grid grid-cols-2 gap-2">
         <Field label="Team A">
           <Select slot="A0" value={draft.teamA[0]} />
