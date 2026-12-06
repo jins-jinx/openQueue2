@@ -6,7 +6,7 @@ import { AppMenu } from './menu';
 import { Button, Card, SoundToggle, useAction, useToast } from './ui';
 import { EndTimeBanner, endPhase, fmtTime, useServerNow } from './endtime';
 import { playGameOver, playJoin, playPending, playReady, playUpChime } from './sound';
-import { MyHistorySheet, SessionHistory } from './history';
+import { SessionHistory } from './history';
 import { UmpireController } from './umpire';
 
 export interface Ctx {
@@ -208,19 +208,12 @@ function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: Cou
     return run(() => call(ctx.socket.timeout(8000).emitWithAck('player:ready', ready)));
   };
   const ended = snap.session.status !== 'ACTIVE';
-  const [history, setHistory] = useState(false);
 
   const stats = (
-    <div class="space-y-2">
-      <div class="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Games tonight" value={mine.gamesPlayed} />
-        <Stat label="Career W–L" value={`${me.totalWins}–${me.totalLosses}`} />
-        <Stat label="Streak" value={me.currentStreak > 0 ? `W${me.currentStreak}` : me.currentStreak < 0 ? `L${-me.currentStreak}` : '–'} />
-      </div>
-      <Button variant="ghost" class="w-full py-1 text-sm" onClick={() => setHistory(true)}>
-        My match history
-      </Button>
-      {history && <MyHistorySheet meId={me.id} onClose={() => setHistory(false)} />}
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <Stat label="Games tonight" value={mine.gamesPlayed} />
+      <Stat label="Career W–L" value={`${me.totalWins}–${me.totalLosses}`} />
+      <Stat label="Streak" value={me.currentStreak > 0 ? `W${me.currentStreak}` : me.currentStreak < 0 ? `L${-me.currentStreak}` : '–'} />
     </div>
   );
 

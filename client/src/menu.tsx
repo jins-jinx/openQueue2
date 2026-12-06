@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
 import type { RosterEntry } from '../../shared/types';
 import { call } from './api';
+import { MyHistorySheet } from './history';
 import type { Ctx } from './session';
 import { Avatar, Button, Field, inputClass, useAction } from './ui';
 
-type View = 'menu' | 'profile' | 'code' | 'qm';
+type View = 'menu' | 'profile' | 'code' | 'qm' | 'history';
 
 /** Hamburger menu: profile, player code, become QM, leave and sign out — keeps the header uncluttered. */
 export function AppMenu(props: {
@@ -41,6 +42,7 @@ export function AppMenu(props: {
             {view === 'profile' && <Profile ctx={props.ctx} mine={props.mine} refreshMe={props.refreshMe} back={() => setView('menu')} />}
             {view === 'code' && <CodeView ctx={props.ctx} back={() => setView('menu')} />}
             {view === 'qm' && <BecomeQmView ctx={props.ctx} onDone={close} back={() => setView('menu')} />}
+            {view === 'history' && <MyHistorySheet meId={props.ctx.me.id} onClose={() => setView('menu')} />}
           </div>
         </div>
       )}
@@ -101,6 +103,7 @@ function MenuList({ ctx, mine, onLeave, onSignOut, setView, close }: {
         <span class="text-neutral-600">›</span>
       </button>
 
+      <Row onClick={() => setView('history')}>Match history</Row>
       <Row onClick={() => setView('code')}>My player code</Row>
       {active && !mine.isQm && <Row onClick={() => setView('qm')}>I’m a Queue Master</Row>}
       <div class="my-2 border-t border-neutral-800" />
