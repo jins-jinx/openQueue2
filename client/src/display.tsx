@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { endPhase, fmtTime, leftText, useServerNow } from './endtime';
 import { QrCode, useJoinUrl, useSpectate } from './invite';
 import { api } from './api';
-import { Button, ErrorText, inputClass } from './ui';
+import { audioReady, playGameOver, playJoin, playPending, primeAudio } from './sound';
+import { Button, ErrorText, inputClass, SoundToggle } from './ui';
 
 /**
  * Laptop / TV display at /display?code=XXXXXX: a big join QR beside live courts and the queue.
@@ -11,6 +12,28 @@ import { Button, ErrorText, inputClass } from './ui';
 export function DisplayScreen({ code, onCode }: { code: string | null; onCode: (code: string) => void }) {
   if (!code) return <PickCode onCode={onCode} />;
   return <Board code={code} onCode={onCode} />;
+}
+
+/**
+ * Browsers mute a page until it's clicked. The display often sits untouched, so show a clear
+ * "Enable sound" button until audio is allowed; after that, the normal mute toggle.
+ */
+function SoundSetup() {
+  const [ready, setReady] = useState(audioReady());
+  if (ready) return <SoundToggle />;
+  return (
+    <Button
+      variant="secondary"
+      class="px-3 py-1.5 text-sm"
+      onClick={() => {
+        primeAudio();
+        setReady(true);
+        playJoin(); // short confirmation that sound is on
+      }}
+    >
+      🔔 Enable sound
+    </Button>
+  );
 }
 
 function PickCode({ onCode, error }: { onCode: (code: string) => void; error?: string }) {
@@ -40,6 +63,20 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
   const { snap, error } = useSpectate(code);
   const url = useJoinUrl(code);
   const now = useServerNow(snap);
+
+  // Audible cues for the big screen: a player joins, a match is ready to approve, a game ends.
+  const soundPrev = useRef<{ roster: number; pending: boolean; finished: number } | null>(null);
+  useEffect(() => {
+    if (!snap) return;
+    const cur = { roster: snap.roster.length, pending: !!snap.suggestion, finished: snap.finishedMatches };
+    const prev = soundPrev.current;
+    soundPrev.current = cur;
+    if (!prev) return; // first snapshot: baseline only
+    if (cur.roster > prev.roster) playJoin();
+    if (cur.pending && !prev.pending) playPending();
+    if (cur.finished > prev.finished) playGameOver();
+  }, [snap]);
+
   if (error) return <PickCode onCode={onCode} error={error} />;
   if (!snap) return <main class="flex min-h-dvh items-center justify-center text-2xl text-neutral-400">Connecting…</main>;
 
@@ -51,7 +88,10 @@ function Board({ code, onCode }: { code: string; onCode: (code: string) => void 
   const upNext = new Set(s ? [...s.teamA, ...s.teamB, s.umpireId] : []);
 
   return (
-    <main class="grid min-h-dvh grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(280px,1fr)_2fr]">
+    <main class="relative grid min-h-dvh grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(280px,1fr)_2fr]">
+      <div class="absolute right-4 top-4 z-20">
+        <SoundSetup />
+      </div>
       <aside class="flex flex-col items-center justify-center gap-4 rounded-3xl bg-neutral-900 p-6 text-center">
         <h1 class="text-3xl font-black">{snap.session.name}</h1>
         {(() => {

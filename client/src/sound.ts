@@ -28,6 +28,14 @@ function unlock() {
   src.start(0);
 }
 
+/** True once the browser has allowed audio (after a user gesture). */
+export const audioReady = () => ctx != null && ctx.state === 'running';
+
+/** Explicitly unlock audio — call it from a click handler (e.g. an "Enable sound" button). */
+export function primeAudio() {
+  unlock();
+}
+
 /** Call once at startup. Keeps re-unlocking on taps (iOS can suspend audio after interruptions). */
 export function installAudioUnlock() {
   for (const ev of ['pointerdown', 'touchend', 'keydown'])
