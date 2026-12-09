@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Birdie } from './birdie';
 import type { AuthResult, Me } from '../../shared/types';
 import { api, ApiError, store } from './api';
 import { DisplayScreen } from './display';
@@ -164,9 +165,12 @@ function Shell(props: { children: preact.ComponentChildren }) {
 
 function Logo() {
   return (
-    <h1 class="text-4xl font-black tracking-tight">
-      open<span class="text-lime-400">Queue</span>
-    </h1>
+    <div class="flex items-center gap-3">
+      <Birdie size={76} class="-ml-2 shrink-0" />
+      <h1 class="text-4xl font-black tracking-tight">
+        open<span class="text-lime-400">Queue</span>
+      </h1>
+    </div>
   );
 }
 

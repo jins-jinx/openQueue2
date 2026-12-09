@@ -15,9 +15,19 @@ export function useJoinUrl(joinCode: string): string | null {
   const isLocal = LOCAL_HOSTS.includes(location.hostname);
   const [base, setBase] = useState<string | null>(isLocal ? null : location.origin);
   useEffect(() => {
-    api<{ publicUrl: string | null; lanUrls: string[] }>('/server-info')
-      .then((i) => setBase(i.publicUrl ?? (isLocal ? (i.lanUrls[0] ?? location.origin) : location.origin)))
-      .catch(() => setBase(location.origin));
+    const load = () =>
+      api<{ publicUrl: string | null; lanUrls: string[] }>('/server-info')
+        .then((i) => setBase(i.publicUrl ?? (isLocal ? (i.lanUrls[0] ?? location.origin) : location.origin)))
+        .catch(() => setBase((b) => b ?? location.origin));
+    load();
+    // On the host laptop the Wi-Fi address changes when it switches networks: keep the QR current.
+    if (!isLocal) return;
+    const t = setInterval(load, 10_000);
+    addEventListener('online', load);
+    return () => {
+      clearInterval(t);
+      removeEventListener('online', load);
+    };
   }, []);
   return base ? `${base}/?code=${joinCode}` : null;
 }

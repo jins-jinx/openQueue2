@@ -3,6 +3,7 @@ import type { CourtView, LiveMatch, Me, PlayerStatus, RosterEntry, SessionSnapsh
 import { call, connectSocket, store, type QSocket } from './api';
 import { PendingMatch, QmPanel } from './qm';
 import { AppMenu } from './menu';
+import { Birdie } from './birdie';
 import { Button, Card, SoundToggle, useAction, useToast } from './ui';
 import { EndTimeBanner, endPhase, fmtTime, useServerNow } from './endtime';
 import { playGameOver, playJoin, playPending, playReady, playUpChime } from './sound';
@@ -174,7 +175,10 @@ export function SessionScreen(props: {
       {!connected && <OfflineBar />}
       <EndTimeBanner snap={snap} now={now} isQm={mine.isQm} socket={socketRef.current} onError={showError} />
       {snap.session.status === 'COMPLETED' && (
-        <Card class="bg-neutral-800 text-center">This session has ended. Thanks for playing!</Card>
+        <Card class="flex flex-col items-center gap-2 bg-neutral-800 text-center">
+          <Birdie mood="win" size={96} />
+          This session has ended. Thanks for playing!
+        </Card>
       )}
 
       {mine.isQm && snap.session.status === 'ACTIVE' && <PendingMatch ctx={ctx} />}
@@ -240,6 +244,11 @@ function MyCard({ ctx, mine, court }: { ctx: Ctx; mine: RosterEntry; court?: Cou
 
   return (
     <Card class="space-y-4">
+      {!ended && (
+        <div class="flex justify-center">
+          <Birdie mood="rest" size={96} />
+        </div>
+      )}
       {mine.priorityNext && (
         <p class="rounded-lg bg-lime-400/10 px-3 py-2 text-center text-sm text-lime-300">
           You umpired when it was your turn — you’ll go first next time you’re ready.
@@ -279,7 +288,7 @@ function SearchingPanel({ ctx, mine, disabled, onCancel }: { ctx: Ctx; mine: Ros
   return (
     <Card class="relative overflow-hidden border-2 border-lime-400/40 bg-gradient-to-b from-lime-400/10 to-transparent">
       <div class="flex flex-col items-center gap-4 py-6">
-        <span class={`size-14 rounded-full border-4 border-neutral-700 ${inMatch ? 'border-t-lime-400' : 'border-t-lime-400 animate-spin'}`} />
+        <Birdie mood={inMatch ? 'up' : 'search'} size={120} />
         <p class="text-xs font-bold uppercase tracking-[0.3em] text-lime-400">{inMatch ? 'Match found' : 'Searching for a match'}</p>
         <p class="font-mono text-6xl font-black tabular-nums leading-none">{mmss(elapsed)}</p>
         <p class="px-2 text-center text-neutral-300">{queueMessage(ctx, ctx.me.id)}</p>
@@ -383,6 +392,7 @@ function MatchAlert({ ctx, court, match, onClose }: { ctx: Ctx; court: CourtView
   const partner = myTeam.find((p) => p !== ctx.me.id)!;
   return (
     <button type="button" onClick={onClose} class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-lime-400 p-8 text-center text-neutral-950">
+      <Birdie mood="up" size={150} />
       <p class="text-5xl font-black leading-none">COURT {court.courtNumber}</p>
       <p class="text-4xl font-black">YOU’RE UP!</p>
       <p class="text-xl">

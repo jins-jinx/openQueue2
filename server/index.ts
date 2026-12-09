@@ -239,13 +239,33 @@ setInterval(() => {
   }
 }, 15_000).unref();
 
+/**
+ * The laptop's current LAN addresses, best first. Read fresh every call: the address changes
+ * whenever the laptop joins a different Wi-Fi. Skips 169.254.x.x (an adapter with no network).
+ */
 function lanUrls(): string[] {
   const port = PORT === 80 ? '' : `:${PORT}`;
+  const rank = (ip: string) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : ip.startsWith('172.') ? 2 : 3);
   return Object.values(networkInterfaces())
     .flat()
-    .filter((i) => i && i.family === 'IPv4' && !i.internal)
-    .map((i) => `http://${i!.address}${port}`);
+    .filter((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.'))
+    .map((i) => i!.address)
+    .sort((a, b) => rank(a) - rank(b))
+    .map((ip) => `http://${ip}${port}`);
 }
+
+// Say so in the terminal when the laptop switches networks, so the printed address is never stale.
+let lastLan = lanUrls().join(' ');
+setInterval(() => {
+  const now = lanUrls().join(' ');
+  if (now === lastLan) return;
+  lastLan = now;
+  if (now) {
+    console.log('Network changed. Phones can now reach this server at:');
+    for (const url of now.split(' ')) console.log(`  LAN: ${url}`);
+  }
+  else console.log('Network changed: no Wi-Fi/LAN connection right now. Phones can’t reach this server.');
+}, 5_000).unref();
 
 httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`openQueue server listening on port ${PORT}`);

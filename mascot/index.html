@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Birdie — openQueue mascot concept</title>
+<style>
+  :root { --bg:#0a0a0a; --card:#171717; --line:#262626; --text:#f5f5f5; --muted:#a3a3a3; --lime:#a3e635; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:36px 20px 90px; }
+  h1, h2, h3, .mono { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; }
+  h1 { font-size:44px; margin:0; line-height:1; letter-spacing:.02em; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.22em; color:var(--lime); margin:56px 0 14px; }
+  h3 { font-size:15px; margin:12px 0 2px; }
+  p { color:var(--muted); margin:.45em 0; }
+  b { color:var(--text); }
+  .hero { display:grid; grid-template-columns:auto 1fr; gap:36px; align-items:center; margin-top:8px; }
+  .stage { background:var(--card); border:1px solid var(--line); border-radius:22px; padding:18px; display:grid; place-items:center; }
+  svg.sprite { display:block; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .card .pic { display:grid; place-items:center; background:#0f0f0f; border-radius:12px; padding:8px; }
+  .tag { display:inline-block; font:600 11px ui-monospace,Consolas,monospace; color:#0a0a0a; background:var(--lime); border-radius:4px; padding:1px 6px; margin-top:4px; }
+  .swatches { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .swatches span { width:22px; height:22px; border-radius:5px; border:1px solid #ffffff1a; }
+  button { font:600 13px system-ui,sans-serif; background:#262626; color:var(--text); border:0; border-radius:10px; padding:8px 12px; cursor:pointer; }
+  button:hover { background:#333; }
+  button.on { background:var(--lime); color:#0a0a0a; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  .label { font:600 11px ui-monospace,Consolas,monospace; color:var(--muted); text-transform:uppercase; letter-spacing:.15em; margin-top:18px; }
+  .sizes { display:flex; align-items:flex-end; gap:28px; flex-wrap:wrap; }
+  .sizes figure { margin:0; text-align:center; }
+  figcaption { font:12px ui-monospace,Consolas,monospace; color:var(--muted); margin-top:8px; }
+  .icon { width:96px; height:96px; border-radius:22px; display:grid; place-items:center; }
+  ul { color:var(--muted); padding-left:20px; }
+  li { margin:.3em 0; }
+  @media (max-width:760px) { .hero { grid-template-columns:1fr; } h1 { font-size:36px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="stage"><div id="hero"></div></div>
+    <div>
+      <p class="mono" style="color:var(--lime);margin:0 0 10px">openQueue · mascot concept v1</p>
+      <h1>Birdie</h1>
+      <p style="font-size:18px;margin-top:12px">A little 8-bit shuttlecock who <b>waits in line so you don’t have to.</b></p>
+      <p>In badminton the shuttlecock is called a <i>birdie</i>. openQueue is all about waiting your turn fairly, so Birdie is the patient friend in the queue: sleepy while you rest, fidgety while you search, bouncing when you’re up.</p>
+
+      <div class="label">Mood</div>
+      <div class="row" id="statePick"></div>
+      <div class="label">Colorway</div>
+      <div class="row" id="palPick"></div>
+      <div class="row">
+        <button id="gridBtn">Show pixel grid</button>
+        <button id="pngBtn">Download PNG</button>
+        <button id="sheetBtn">Download sprite sheet</button>
+      </div>
+    </div>
+  </section>
+
+  <h2>Birdie in the app</h2>
+  <p>One pose for each moment a player actually sees. (Concept only. Nothing is wired into the app yet.)</p>
+  <div class="cards" id="states"></div>
+
+  <h2>Colorways</h2>
+  <p>Classic matches the feather shuttles people play with. Nylon is the yellow practice shuttle. Night court flips to the app’s lime.</p>
+  <div class="cards" id="palettes"></div>
+
+  <h2>Small sizes</h2>
+  <p>Drawn on a 17 × 21 grid, so it stays readable down to favicon size. The silhouette (wide feathers over a round cork) still says “shuttlecock” even at 21px.</p>
+  <div class="card"><div class="sizes" id="sizes"></div></div>
+
+  <h2>As an app icon</h2>
+  <div class="card"><div class="sizes" id="icons"></div></div>
+
+  <h2>Design notes</h2>
+  <div class="card">
+    <ul>
+      <li><b>Shape:</b> real shuttlecock anatomy. A tall feather skirt that flares wider than the head, 4 scalloped feather tips, quill spines that converge toward the cork, a stitched thread ring, lime tape where feathers meet cork, and a domed cork base that becomes the head. Lime shoes add personality.</li>
+      <li><b>Palette:</b> 10 colors. The band is the app’s <span class="mono">lime-400</span> (#a3e635), and the dark outline keeps it readable on the app’s near-black UI.</li>
+      <li><b>Face:</b> 2 × 2 eyes with a 1px highlight, blush, and a centered 3-pixel smile (the odd-width grid gives the face a true center). Eyes and mouth are swappable rows, so new expressions are cheap to make.</li>
+      <li><b>Motion:</b> 1–3 pixel hops, no smooth tweening. It stays true to 8-bit and is light on old phones.</li>
+      <li><b>Name ideas:</b> Birdie (favorite), Shuttles, Corky.</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+// ── Sprite: 17 × 21. Letters map to palette colors; "." is transparent. ──
+// Shuttlecock anatomy, top to bottom: scalloped feather tips, flared skirt with quill
+// spines converging inward, a stitched thread ring, lime tape, then the domed cork = head.
+const SW = 17, SH = 21;
+const BASE = [
+  ".KKK.KKK.KKK.KKK.", //  0 feather tips
+  "KWWWKWWWKWWWKWWWK", //  1
+  "KWWWGWWWGWWWGWWWK", //  2 skirt + quill spines
+  ".KWWGWWWGWWWGWWK.", //  3
+  ".KWWWGWWGWWGWWWK.", //  4
+  "..KGWGWGWGWGWGK..", //  5 stitched thread ring
+  "..KWWGWWGWWGWWK..", //  6
+  "...KWGWWGWWGWK...", //  7
+  "...KWWGWGWGWWK...", //  8 spines converge
+  "....KLLLLLLLK....", //  9 tape
+  "...KDLLLLLLLDK...", // 10
+  "..KCCCCCCCCCCCK..", // 11 cork (flat top)
+  ".KCCCCCCCCCCCCCK.", // 12
+  ".KCCEHCCCCCEHCCK.", // 13 eyes
+  ".KCCEECCCCCEECCK.", // 14 eyes
+  ".KCPPCKCCCKCPPCK.", // 15 mouth + blush
+  ".KCCCCCKKKCCCCCK.", // 16 mouth
+  "..KccCCCCCCCccK..", // 17 chin
+  "...KKcccccccKK...", // 18 round bottom
+  ".....KKKKKKK.....", // 19
+  ".....KLK.KLK.....", // 20 feet
+];
+const EYES = {
+  open:  [".KCCEHCCCCCEHCCK.", ".KCCEECCCCCEECCK."],
+  blink: [".KCCCCCCCCCCCCCK.", ".KCCEECCCCCEECCK."],
+  left:  [".KCEHCCCCCEHCCCK.", ".KCEECCCCCEECCCK."],
+  right: [".KCCCEHCCCCCEHCK.", ".KCCCEECCCCCEECK."],
+  happy: [".KCCEECCCCCEECCK.", ".KCECCECCCECCECK."],
+  sleep: [".KCCCCCCCCCCCCCK.", ".KCCEECCCCCEECCK."],
+};
+const MOUTH = {
+  smile: [".KCPPCKCCCKCPPCK.", ".KCCCCCKKKCCCCCK.", "..KccCCCCCCCccK.."],
+  open:  [".KCPPCKKKKKCPPCK.", ".KCCCCKPPPKCCCCK.", "..KccCCKKKCCccK.."],
+  o:     [".KCPPCCKKKCCPPCK.", ".KCCCCCKKKCCCCCK.", "..KccCCCCCCCccK.."],
+  flat:  [".KCPPCCKKKCCPPCK.", ".KCCCCCCCCCCCCCK.", "..KccCCCCCCCccK.."],
+};
+const FEET = { stand: ".....KLK.KLK.....", jump: "......KLKLK......" };
+
+// Little effects drawn around the sprite.
+const FX = {
+  z:     { c: "#e5e5e5", g: ["XXX", ".X.", "XXX"] },
+  dot:   { c: "#a3e635", g: ["XX", "XX"] },
+  bang:  { c: "#a3e635", g: ["XX", "XX", "XX", "..", "XX"] },
+  spark: { c: "#fde047", g: [".X.", "XXX", ".X."] },
+  drop:  { c: "#7dd3fc", g: [".X", "XX", "XX"] },
+};
+
+const CLASSIC = { K:"#14141f", E:"#14141f", H:"#ffffff", P:"#ff9eb5", W:"#fafafa", G:"#cbd5e1", L:"#a3e635", D:"#4d7c0f", C:"#f6c98c", c:"#d49a52" };
+const PALETTES = {
+  classic: { name: "Classic feather", ...CLASSIC },
+  nylon:   { name: "Nylon",           ...CLASSIC, W:"#fde047", G:"#ca8a04" },
+  night:   { name: "Night court",     ...CLASSIC, W:"#a3e635", G:"#4d7c0f", L:"#fafafa", D:"#a3a3a3" },
+};
+
+// Canvas around the sprite leaves room for hops and effects.
+const CW = 27, CH = 27, OX = 5, OY = 4;
+
+const STATES = {
+  idle: { label: "Idle", app: "Default / home screen", frames: [
+    { t: 10 }, { t: 2, dy: -1 }, { t: 8 }, { t: 1, eyes: "blink" }, { t: 6 }, { t: 2, dy: -1 }, { t: 3 },
+  ]},
+  rest: { label: "Resting", app: "Sitting out between games", frames: [
+    { t: 5, eyes: "sleep", mouth: "flat", fx: [["z", 22, 6]] },
+    { t: 5, eyes: "sleep", mouth: "flat", dy: 1, fx: [["z", 23, 4]] },
+    { t: 5, eyes: "sleep", mouth: "flat", dy: 1, fx: [["z", 24, 1], ["z", 22, 6]] },
+    { t: 5, eyes: "sleep", mouth: "flat", fx: [["z", 23, 3]] },
+  ]},
+  search: { label: "Searching…", app: "Tapped Ready, waiting for a match", frames: [
+    { t: 4, eyes: "left",  mouth: "o", fx: [["dot", 8, 0]] },
+    { t: 4, eyes: "left",  mouth: "o", fx: [["dot", 8, 0], ["dot", 12, 0]] },
+    { t: 4, eyes: "right", mouth: "o", fx: [["dot", 8, 0], ["dot", 12, 0], ["dot", 16, 0]] },
+    { t: 4, eyes: "right", mouth: "o", fx: [["drop", 22, 15]] },
+    { t: 1, eyes: "blink", mouth: "o" },
+  ]},
+  up: { label: "You’re up!", app: "Match approved, go to your court", frames: [
+    { t: 2, eyes: "happy", mouth: "open", dy: -3, feet: "jump", fx: [["bang", 23, 3]] },
+    { t: 1, eyes: "happy", mouth: "open", dy: -1, feet: "jump", fx: [["bang", 23, 3]] },
+    { t: 2, eyes: "open",  mouth: "open", fx: [["bang", 23, 4]] },
+    { t: 3, eyes: "open",  mouth: "open" },
+  ]},
+  win: { label: "Game won", app: "End-of-match celebration", frames: [
+    { t: 3, eyes: "happy", mouth: "open", dy: -2, feet: "jump", fx: [["spark", 1, 8], ["spark", 23, 12]] },
+    { t: 3, eyes: "happy", mouth: "open", fx: [["spark", 1, 17], ["spark", 23, 3]] },
+  ]},
+};
+
+function rowsFor(f) {
+  const r = BASE.slice();
+  const e = EYES[f.eyes || "open"], m = MOUTH[f.mouth || "smile"];
+  r[13] = e[0]; r[14] = e[1];
+  r[15] = m[0]; r[16] = m[1]; r[17] = m[2];
+  r[20] = FEET[f.feet || "stand"];
+  return r;
+}
+
+/** [x, y, color] cells. framed = on the 26×24 canvas with hop + effects; else the bare 17×21 sprite. */
+function cells(f, pal, framed = true) {
+  const out = [];
+  const ox = framed ? OX : 0, oy = framed ? OY + (f.dy || 0) : 0;
+  rowsFor(f).forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") out.push([x + ox, y + oy, pal[ch]]); }));
+  if (framed) for (const [name, x, y] of f.fx || []) {
+    const o = FX[name];
+    o.g.forEach((row, yy) => [...row].forEach((ch, xx) => { if (ch !== ".") out.push([x + xx, y + yy, o.c]); }));
+  }
+  return out;
+}
+
+function svg(list, w, h, scale, grid = false) {
+  let s = `<svg class="sprite" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}" shape-rendering="crispEdges">`;
+  for (const [x, y, c] of list) s += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
+  if (grid) {
+    s += `<g stroke="#ffffff26" stroke-width="0.05">`;
+    for (let i = 0; i <= w; i++) s += `<line x1="${i}" y1="0" x2="${i}" y2="${h}"/>`;
+    for (let j = 0; j <= h; j++) s += `<line x1="0" y1="${j}" x2="${w}" y2="${j}"/>`;
+    s += `</g>`;
+  }
+  return s + `</svg>`;
+}
+
+function frameAt(state, tick) {
+  const fr = STATES[state].frames;
+  const total = fr.reduce((a, f) => a + f.t, 0);
+  let k = tick % total;
+  for (const f of fr) { if (k < f.t) return f; k -= f.t; }
+  return fr[0];
+}
+
+// ── Page state ──
+const ui = { state: "idle", pal: "classic", grid: false };
+const animated = []; // { el, state, pal, scale, grid? }
+
+function buttons(host, entries, key) {
+  host.innerHTML = "";
+  for (const [id, label] of entries) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.className = ui[key] === id ? "on" : "";
+    b.onclick = () => { ui[key] = id; buttons(host, entries, key); };
+    host.append(b);
+  }
+}
+buttons(document.getElementById("statePick"), Object.entries(STATES).map(([k, s]) => [k, s.label]), "state");
+buttons(document.getElementById("palPick"), Object.entries(PALETTES).map(([k, p]) => [k, p.name]), "pal");
+
+const gridBtn = document.getElementById("gridBtn");
+gridBtn.onclick = () => { ui.grid = !ui.grid; gridBtn.className = ui.grid ? "on" : ""; gridBtn.textContent = ui.grid ? "Hide pixel grid" : "Show pixel grid"; };
+
+// State cards
+const statesHost = document.getElementById("states");
+for (const [k, s] of Object.entries(STATES)) {
+  if (k === "idle") continue;
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `<div class="pic"></div><h3>${s.label}</h3><p>${s.app}</p>`;
+  statesHost.append(card);
+  animated.push({ el: card.querySelector(".pic"), state: k, pal: "classic", scale: 7 });
+}
+
+// Palette cards
+const palHost = document.getElementById("palettes");
+for (const [k, p] of Object.entries(PALETTES)) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const sw = ["W", "G", "L", "D", "C", "c", "P", "K"].map((ch) => `<span title="${p[ch]}" style="background:${p[ch]}"></span>`).join("");
+  card.innerHTML = `<div class="pic"></div><h3>${p.name}</h3><div class="swatches">${sw}</div>`;
+  palHost.append(card);
+  animated.push({ el: card.querySelector(".pic"), state: "idle", pal: k, scale: 7 });
+}
+
+// Sizes (static)
+document.getElementById("sizes").innerHTML = [1, 2, 3, 4, 8].map((s) =>
+  `<figure>${svg(cells({}, PALETTES.classic, false), SW, SH, s)}<figcaption>${SH * s}px tall</figcaption></figure>`).join("");
+
+// App icons (static)
+document.getElementById("icons").innerHTML = [
+  ["#a3e635", "Lime"], ["#171717", "Dark"], ["#fafafa", "Light"],
+].map(([bg, name]) =>
+  `<figure><div class="icon" style="background:${bg};${bg === "#171717" ? "border:1px solid #333" : ""}">${svg(cells({}, PALETTES.classic, false), SW, SH, 3)}</div><figcaption>${name}</figcaption></figure>`).join("");
+
+// Animation loop
+const heroEl = document.getElementById("hero");
+let tick = 0;
+function render() {
+  heroEl.innerHTML = svg(cells(frameAt(ui.state, tick), PALETTES[ui.pal]), CW, CH, 14, ui.grid);
+  for (const a of animated) a.el.innerHTML = svg(cells(frameAt(a.state, tick), PALETTES[a.pal]), CW, CH, a.scale);
+}
+render();
+setInterval(() => { tick++; render(); }, 120);
+
+// ── PNG export ──
+function download(canvas, name) {
+  const a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png");
+  a.download = name;
+  a.click();
+}
+function paint(ctx, list, scale, dx = 0, dy = 0) {
+  for (const [x, y, c] of list) { ctx.fillStyle = c; ctx.fillRect(dx + x * scale, dy + y * scale, scale, scale); }
+}
+document.getElementById("pngBtn").onclick = () => {
+  const s = 32, c = document.createElement("canvas");
+  c.width = SW * s; c.height = SH * s;
+  paint(c.getContext("2d"), cells(frameAt(ui.state, tick), PALETTES[ui.pal], false), s);
+  download(c, `birdie-${ui.state}-${ui.pal}.png`);
+};
+document.getElementById("sheetBtn").onclick = () => {
+  const s = 8, keys = Object.keys(STATES);
+  const cols = Math.max(...keys.map((k) => STATES[k].frames.length));
+  const c = document.createElement("canvas");
+  c.width = cols * CW * s; c.height = keys.length * CH * s;
+  const ctx = c.getContext("2d");
+  keys.forEach((k, row) => STATES[k].frames.forEach((f, col) =>
+    paint(ctx, cells(f, PALETTES[ui.pal]), s, col * CW * s, row * CH * s)));
+  download(c, `birdie-spritesheet-${ui.pal}.png`);
+};
+</script>
+</body>
+</html>
